@@ -42,7 +42,9 @@ export const BOT_ACCESSORIES = ['none', 'horns', 'antenna', 'cap', 'band', 'bow'
 function makeFighter(id, opts) {
   return {
     id,
-    isPlayer: !!opts.isPlayer,
+    isPlayer: !!opts.isPlayer, // the single player of a solo level
+    human: !!opts.human, // any human-controlled blob (solo player or party player)
+    playerIndex: opts.playerIndex ?? -1,
     name: opts.name,
     skin: opts.skin, // renderer description {color, acc, ...}
     x: opts.x, z: opts.z, y: 0,
@@ -50,7 +52,7 @@ function makeFighter(id, opts) {
     facing: opts.facing || 0,
     radius: PHYS.baseRadius,
     mass: 1,
-    baseMass: opts.isPlayer ? PHYS.playerMass : 1,
+    baseMass: opts.human ? PHYS.playerMass : 1,
     state: 'alive', // alive | falling | out | respawning
     dashT: 0,
     dashCd: 0,
@@ -81,6 +83,11 @@ export class Sim {
   constructor(o) {
     this.level = o.level;
     this.attract = !!o.attract;
+    // solo: one player with lives vs bots. party: 2-4 local humans (+ bots), one life per round
+    this.mode = o.party ? 'party' : this.attract ? 'attract' : 'solo';
+    this.party = this.mode === 'party';
+    this.winner = null; // party round winner: playerIndex or 'draw'
+    this.suddenDeathAfter = o.suddenDeathAfter ?? SUDDEN_DEATH_AFTER;
     this.rng = createRng(o.seed ?? (Date.now() & 0xffffffff));
     this.arena = new Arena(this.level);
     this.time = 0; // time since play began (after countdown)
@@ -163,7 +170,11 @@ export class Sim {
     const L = this.level;
     const names = [...BOT_NAMES];
     const pickName = () => names.splice(Math.floor(this.rng() * names.length), 1)[0] || 'Blob';
-    const total = L.bots + 1;
+    const humans = this.party ? o.party.humans : this.attract ? [] : [{ skin: o.playerSkin, name: 'You' }];
+    const total = L.bots + (this.attract ? 1 : humans.length);
+    // humans are spread evenly around the circle with bots between them
+    const humanSlot = new Map();
+    humans.forEach((h, i) => humanSlot.set(Math.round((i * total) / humans.length) % total, i));
     const spawnR = L.shape === 'ring' ? L.size * 0.68 : L.size * 0.55;
     const tiles = this.arena.tiles;
     const used = [];
@@ -174,17 +185,20 @@ export class Sim {
       return t;
     };
 
-    // bots never wear a colour that could be mistaken for the player's
-    const playerColor = !this.attract && o.playerSkin ? o.playerSkin.color : null;
-    const palette = playerColor == null ? BOT_COLORS : BOT_COLORS.filter((c) => colorDistance(c, playerColor) > 110);
+    // bots never wear a colour that could be mistaken for a player's
+    const humanColors = humans.map((h) => h.skin && h.skin.color).filter((c) => c != null);
+    let palette = BOT_COLORS.filter((c) => humanColors.every((hc) => colorDistance(c, hc) > 110));
+    if (palette.length < 3) palette = BOT_COLORS;
 
     // player at the "south" spot (or centre on full shapes), bots around
     const startAngle = Math.PI / 2;
     for (let k = 0; k < total; k++) {
-      const isPlayer = k === 0 && !this.attract;
+      const hi = humanSlot.has(k) ? humanSlot.get(k) : -1;
+      const human = hi >= 0;
+      const isPlayer = human && !this.party;
       let x;
       let z;
-      if (k === 0 && L.shape !== 'ring' && !this.attract) {
+      if (isPlayer && L.shape !== 'ring') {
         x = 0;
         z = L.size * 0.25;
       } else {
@@ -193,28 +207,31 @@ export class Sim {
         z = Math.sin(a) * spawnR;
       }
       const t = place(x, z);
-      const skin = isPlayer
-        ? o.playerSkin
+      const skin = human
+        ? humans[hi].skin
         : (o.botSkins && o.botSkins[k]) || {
           color: palette[(k * 5 + L.number) % palette.length],
           acc: BOT_ACCESSORIES[(k * 3 + L.number) % BOT_ACCESSORIES.length],
         };
       const f = makeFighter(k, {
         isPlayer,
-        name: isPlayer ? 'You' : pickName(),
+        human,
+        playerIndex: hi,
+        name: human ? humans[hi].name : pickName(),
         skin,
         x: t.x,
         z: t.z,
         facing: Math.atan2(-t.x, -t.z), // look at the centre
       });
-      if (!isPlayer) {
+      if (!human) {
         const skillJitter = (this.rng() - 0.5) * 0.12;
         const skill = this.attract ? 0.35 + this.rng() * 0.4 : Math.max(0.02, Math.min(0.97, L.skill * this.diff.skillMul + skillJitter * L.skill));
         f.ai = createBrain(skill, this.rng);
       }
       this.fighters.push(f);
     }
-    this.player = this.attract ? null : this.fighters[0];
+    this.player = this.fighters.find((f) => f.isPlayer) || null;
+    this.humans = this.fighters.filter((f) => f.human).sort((a, b) => a.playerIndex - b.playerIndex);
   }
 
   // ---------- main step ----------
@@ -222,7 +239,10 @@ export class Sim {
     this.frozen = false;
   }
 
-  /** @param {number} dt fixed step  @param {{x:number,z:number,dash:boolean}} input */
+  /**
+   * @param {number} dt fixed step
+   * @param {{x:number,z:number,dash:boolean}|Array} input one input (solo) or one per playerIndex (party)
+   */
   step(dt, input) {
     if (this.frozen) {
       this.introTime += dt;
@@ -236,7 +256,7 @@ export class Sim {
     if (L.shrink && !this.arena.shrinking && this.time >= L.shrink.start) {
       this.arena.startShrink(this.time, L.shrink.speed, L.shrink.minR);
       this.emit('shrinkStart', {});
-    } else if (!L.shrink && !this.arena.shrinking && this.time >= SUDDEN_DEATH_AFTER) {
+    } else if (!L.shrink && !this.arena.shrinking && this.time >= this.suddenDeathAfter) {
       this.suddenDeath = true;
       this.arena.startShrink(this.time, 0.45, L.minR);
       this.emit('shrinkStart', { sudden: true });
@@ -259,10 +279,11 @@ export class Sim {
       let ix = 0;
       let iz = 0;
       let dash = false;
-      if (f.isPlayer) {
-        ix = input?.x || 0;
-        iz = input?.z || 0;
-        dash = !!input?.dash;
+      if (f.human) {
+        const inp = Array.isArray(input) ? input[f.playerIndex] : input;
+        ix = inp?.x || 0;
+        iz = inp?.z || 0;
+        dash = !!inp?.dash;
       } else if (f.ai) {
         const cmd = thinkBot(this, f, dt);
         ix = cmd.x;
@@ -434,7 +455,7 @@ export class Sim {
 
   smash(att, vic, nx, nz) {
     const ratio = Math.max(0.35, Math.min(2.6, att.mass / vic.mass));
-    const knock = vic.isPlayer ? this.diff.playerKnock : 1;
+    const knock = vic.human ? this.diff.playerKnock : 1;
     const bonus = PHYS.dashHitBonus * ratio * knock * L_ICE_DASH(this.level);
     vic.vx += nx * bonus;
     vic.vz += nz * bonus;
@@ -516,7 +537,7 @@ export class Sim {
     if (f.state !== 'alive') return;
     if (this.arena.supported(f.x, f.z)) return;
     // ledge grace: the player teeters on the edge instead of dropping instantly
-    if (f.isPlayer && this.diff.edgeGrace > 0) {
+    if (f.human && this.diff.edgeGrace > 0) {
       const g = this.diff.edgeGrace;
       const A = this.arena;
       if (A.supported(f.x + g, f.z) || A.supported(f.x - g, f.z) || A.supported(f.x, f.z + g) || A.supported(f.x, f.z - g)) return;
@@ -535,7 +556,7 @@ export class Sim {
       this.lives = Math.max(0, this.lives - 1);
       this.livesLostThisLevel++;
     }
-    this.emit('fall', { id: f.id, by, x: f.x, z: f.z, isPlayer: f.isPlayer });
+    this.emit('fall', { id: f.id, by, x: f.x, z: f.z, isPlayer: f.isPlayer, human: f.human, playerIndex: f.playerIndex });
   }
 
   eliminate(f) {
@@ -657,6 +678,10 @@ export class Sim {
       }
       return;
     }
+    if (this.party) {
+      this.checkPartyOutcome();
+      return;
+    }
     if (this.attract) {
       const standing = this.fighters.filter((f) => f.state === 'alive' || f.state === 'falling');
       if (standing.filter((f) => f.state === 'alive').length <= 1 && standing.every((f) => f.state === 'alive')) {
@@ -678,8 +703,23 @@ export class Sim {
     }
   }
 
+  // A party round ends when one player (or none) is left standing; bots are just
+  // extra chaos. It waits until no player is mid-fall, so simultaneous falls draw.
+  checkPartyOutcome() {
+    if (this.humans.some((f) => f.state === 'falling')) return;
+    const humansAlive = this.humans.filter((f) => f.state === 'alive');
+    let winner = null;
+    if (humansAlive.length === 0) winner = 'draw';
+    else if (humansAlive.length === 1) winner = humansAlive[0].playerIndex;
+    else if (this.time > this.suddenDeathAfter + 60) winner = 'draw'; // stalemate guard
+    if (winner === null) return;
+    this.winner = winner;
+    this.pendingResult = 'roundOver';
+    this.resultDelay = 1.0;
+  }
+
   botsRemaining() {
-    return this.fighters.filter((f) => !f.isPlayer && (f.state === 'alive')).length;
+    return this.fighters.filter((f) => !f.human && (f.state === 'alive')).length;
   }
 }
 

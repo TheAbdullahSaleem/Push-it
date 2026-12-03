@@ -30,7 +30,7 @@ function pickTarget(sim, f, b) {
     const d = Math.hypot(o.x - f.x, o.z - f.z);
     const edge = 1 - A.safetyAt(o.x, o.z) / Math.max(1, A.maxSafety); // 0 safe .. 1 at the edge
     let score = d - edge * 3 * b.skill;
-    if (o.isPlayer) score -= 2.2 * b.aggression;
+    if (o.human) score -= 2.2 * b.aggression;
     if (o.mega > 0) score += 3; // avoid giants
     score += b.rng() * 1.5 * (1 - b.skill);
     if (score < bestScore) {

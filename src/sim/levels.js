@@ -112,7 +112,9 @@ const HANDMADE = [
 export const HANDMADE_COUNT = HANDMADE.length;
 
 // First level of each world: the menu lets you start a run from any world you have reached.
-export const CHECKPOINTS = [1, 5, 8, 11, 14, 17, 21];
+// The level map: 20 hand-made levels followed by generated ones. Each opens when
+// the previous one is won. Endless mode keeps going past the end of the map.
+export const CAMPAIGN_LEVELS = 60;
 
 export const SUDDEN_DEATH_AFTER = 75; // seconds: levels without shrink start shrinking after this
 
@@ -160,7 +162,49 @@ export function getLevel(n) {
   return finalize(def, num);
 }
 
-// The world a level belongs to, for the checkpoint picker.
-export function checkpointName(n) {
-  return THEMES[getLevel(n).theme].name;
+// Short descriptions of what makes a level special, for the level map popup.
+export function levelFeatures(level) {
+  const out = [];
+  out.push(level.bots === 1 ? '1 rival' : `${level.bots} rivals`);
+  if (level.shape === 'ring') out.push('Hole in the middle');
+  else if (level.shape === 'twin') out.push('Twin islands');
+  if (level.friction < 1.5) out.push('Slippery ice');
+  if (level.theme === 'volcano') out.push('Lava below');
+  if (level.bumpers) out.push('Bumpers');
+  if (level.sweeper) out.push('Spinning sweeper');
+  if (level.shrink) out.push('Crumbling floor');
+  if (!level.powerups) out.push('No power-ups');
+  return out;
+}
+
+// Party mode bot skill levels.
+export const PARTY_BOT_SKILL = { easy: 0.22, normal: 0.5, hard: 0.85 };
+
+/**
+ * A random arena for a local multiplayer round.
+ * @param {object} o
+ * @param {string} o.arena  'random' or a theme key
+ * @param {number} o.fighters total blobs (humans + bots)
+ * @param {number} o.bots
+ * @param {string} o.botSkill easy | normal | hard
+ * @param {number} o.seed
+ */
+export function getPartyLevel(o) {
+  const rng = createRng(o.seed >>> 0);
+  const theme = THEMES[o.arena] ? o.arena : rng.pick(THEME_ORDER);
+  const shapes = o.fighters > 5 ? ['circle', 'square', 'octagon', 'plus', 'diamond', 'ring'] : SHAPES;
+  const def = {
+    theme,
+    shape: rng.pick(shapes),
+    size: Math.min(13, 9.5 + o.fighters * 0.5),
+    bots: o.bots,
+    skill: PARTY_BOT_SKILL[o.botSkill] ?? PARTY_BOT_SKILL.normal,
+    powerups: true,
+    bumpers: rng() < 0.4 ? rng.int(2, 4) : 0,
+    sweeper: rng() < 0.3 ? 1.0 * (rng() < 0.5 ? -1 : 1) : 0,
+    shrink: rng() < 0.5 ? { start: 18, speed: 0.32 } : null,
+  };
+  const level = finalize(def, 100 + (o.seed % 50));
+  level.party = true;
+  return level;
 }

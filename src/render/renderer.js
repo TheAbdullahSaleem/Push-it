@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { THEMES } from '../sim/levels.js';
 import { TILE, WARN_TIME } from '../sim/arena.js';
 import { introDrop } from '../sim/sim.js';
+import { PLAYER_COLORS as PLAYER_RING_COLORS } from '../config.js';
 import { createBlob, disposeBlob } from './blob.js';
 import { Particles, Rings } from './effects.js';
 import { createSky, createAbyss, createDecorations } from './env.js';
@@ -120,10 +121,12 @@ export class GameRenderer {
     for (const f of sim.fighters) {
       const blob = createBlob(f.skin, { shadows: this.quality === 'high' });
       const view = { blob, hidden: false, trailT: 0, landed: false };
-      if (f.isPlayer) {
+      if (f.human) {
+        // solo: yellow ring; party: each player's own colour
+        const color = sim.party ? PLAYER_RING_COLORS[f.playerIndex] : 0xffe14d;
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(1.05, 1.3, 40).rotateX(-Math.PI / 2),
-          new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.85, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }),
         );
         ring.position.y = 0.04;
         ring.renderOrder = 2;
@@ -377,7 +380,7 @@ export class GameRenderer {
           view.landed = true;
           this.particles.burst(f.x, 0.2, f.z, { count: 14, color: 0xffffff, speed: 4, up: 2, size: 0.45, life: 0.45, gravity: 4 });
           this.rings.spawn(f.x, 0.08, f.z, { color: 0xffffff, from: 0.6, to: 2.6, dur: 0.35, opacity: 0.6 });
-          if (f.isPlayer) this.addShake(0.15);
+          if (f.human) this.addShake(0.15);
         }
       } else if (f.spawnAt != null && sim.time - f.spawnAt < 0.4) {
         const k = (sim.time - f.spawnAt) / 0.4;

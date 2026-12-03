@@ -1,5 +1,6 @@
 import { platform } from './platform.js';
 import { CONFIG } from './config.js';
+import { CAMPAIGN_LEVELS } from './sim/levels.js';
 
 const DEFAULTS = {
   version: 1,
@@ -10,7 +11,10 @@ const DEFAULTS = {
     gamesPlayed: 0,
   },
   skin: 'coral',
-  startLevel: 1,
+  // level map: highest level that is open, and stars (0-3) won per level (index 0 = level 1)
+  campaign: { unlocked: 1, stars: [] },
+  // last Party mode setup
+  party: { players: 2, bots: 2, botSkill: 'normal', rounds: 3, arena: 'random' },
   settings: {
     difficulty: 'normal', // easy | normal | hard
     sfx: true,
@@ -22,15 +26,17 @@ const DEFAULTS = {
   seenHowTo: false,
 };
 
+// Fills in missing keys from the defaults and drops values of the wrong type.
+// Always returns fresh objects, so the defaults are never mutated.
 function merge(base, extra) {
-  const out = Array.isArray(base) ? [...base] : { ...base };
-  if (!extra || typeof extra !== 'object') return out;
+  const out = {};
+  const has = extra && typeof extra === 'object' && !Array.isArray(extra);
   for (const k of Object.keys(base)) {
-    if (!(k in extra)) continue;
     const b = base[k];
-    const e = extra[k];
-    if (b && typeof b === 'object' && !Array.isArray(b)) out[k] = merge(b, e);
-    else if (typeof e === typeof b) out[k] = e;
+    const e = has ? extra[k] : undefined;
+    if (Array.isArray(b)) out[k] = Array.isArray(e) ? [...e] : [...b];
+    else if (b && typeof b === 'object') out[k] = merge(b, e);
+    else out[k] = has && k in extra && typeof e === typeof b ? e : b;
   }
   return out;
 }
@@ -43,7 +49,16 @@ export class SaveData {
   load() {
     try {
       const raw = platform.getItem(CONFIG.saveKey);
-      if (raw) this.data = merge(DEFAULTS, JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        this.data = merge(DEFAULTS, parsed);
+        // saves from before the level map: open every level the player had reached
+        if (!parsed.campaign && this.data.stats.bestLevel > 1) {
+          const reached = Math.min(CAMPAIGN_LEVELS, this.data.stats.bestLevel);
+          this.data.campaign.unlocked = reached;
+          this.data.campaign.stars = Array.from({ length: reached - 1 }, () => 1);
+        }
+      }
     } catch (err) {
       console.warn('[save] could not read save, starting fresh', err);
       this.data = merge(DEFAULTS, null);

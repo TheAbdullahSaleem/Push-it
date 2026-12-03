@@ -1,10 +1,19 @@
 import { SKINS, isUnlocked, unlockText, unlockProgress } from './skins.js';
+import { THEMES } from './sim/levels.js';
+import { PLAYER_COLORS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 const HEART_SVG =
   '<svg class="heart" viewBox="0 0 24 24"><path fill="#ff4d6d" stroke="#3b0a1a" stroke-width="1.5" d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 2.9 4.5 6.8 4.5c2.2 0 3.7 1.3 5.2 3.1 1.5-1.8 3-3.1 5.2-3.1 3.9 0 5.9 4.1 4.4 7.4C19.5 16.4 12 21 12 21z"/></svg>';
+
+
+export function starsHtml(n, cls = '') {
+  let h = '';
+  for (let i = 0; i < 3; i++) h += `<span class="star${i < n ? ' on' : ''} ${cls}" style="animation-delay:${0.25 + i * 0.22}s">&#9733;</span>`;
+  return h;
+}
 
 const LOCK_SVG =
   '<svg viewBox="0 0 24 24" width="40%" height="40%"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>';
@@ -17,6 +26,10 @@ export class UI {
       skins: $('screen-skins'),
       howto: $('screen-howto'),
       settings: $('screen-settings'),
+      map: $('screen-map'),
+      party: $('screen-party'),
+      fail: $('screen-fail'),
+      match: $('screen-match'),
       pause: $('screen-pause'),
       clear: $('screen-clear'),
       over: $('screen-over'),
@@ -62,7 +75,15 @@ export class UI {
     const scr = this.screens[this.current];
     if (!scr) return false;
     // ignore key mashing (e.g. dash spam) right as a screen appears
-    if (performance.now() - (this.shownAt || 0) < 600) return false;
+    // (longer on the match result, where players may still be mashing their dash keys)
+    const guard = this.current === 'match' ? 1500 : 600;
+    if (performance.now() - (this.shownAt || 0) < guard) return false;
+    // an open level popup on the map takes Enter for its Play button
+    const pop = scr.querySelector('.level-pop:not([hidden]) [data-action=pop-play]');
+    if (pop) {
+      pop.click();
+      return true;
+    }
     const focused = document.activeElement;
     if (focused && scr.contains(focused) && focused.matches('button')) {
       focused.click();
@@ -82,10 +103,218 @@ export class UI {
   }
 
   // ---------------- menu ----------------
-  updateMenuStats(stats) {
+  updateMenuStats(stats, stars) {
     $('menu-best').textContent = stats.bestScore.toLocaleString('en-US');
-    $('menu-level').textContent = stats.bestLevel > 0 ? String(stats.bestLevel) : '-';
+    $('menu-stars').textContent = String(stars);
     $('menu-kos').textContent = stats.totalKOs.toLocaleString('en-US');
+  }
+
+  // ---------------- level map ----------------
+  /**
+   * Builds the winding level path, level 1 at the bottom.
+   * @param {object[]} levels   getLevel() results, one per map level
+   * @param {{unlocked:number, stars:number[]}} campaign
+   * @param {number} fresh      a level that just opened (animated), or 0
+   * @param {(n:number)=>void} onPick
+   */
+  buildMap(levels, campaign, fresh, onPick) {
+    const path = $('map-path');
+    path.innerHTML = '';
+    const N = levels.length;
+    const gap = 92;
+    const pad = 80;
+    const height = pad * 2 + (N - 1) * gap;
+    path.style.height = `${height}px`;
+    const posX = (i) => 50 + 26 * Math.sin(i * 0.8);
+    const posY = (i) => pad + i * gap; // from the bottom
+
+    // one coloured band per world
+    let start = 0;
+    for (let i = 1; i <= N; i++) {
+      if (i < N && levels[i].theme === levels[start].theme) continue;
+      const t = THEMES[levels[start].theme];
+      const band = document.createElement('div');
+      band.className = 'map-band';
+      const bottom = start === 0 ? 0 : posY(start) - gap / 2;
+      const top = i === N ? height : posY(i) - gap / 2;
+      band.style.bottom = `${bottom}px`;
+      band.style.height = `${top - bottom}px`;
+      band.style.background = `linear-gradient(to top, ${hex(t.skyBottom)}, ${hex(t.skyTop)})`;
+      path.appendChild(band);
+      // world name at the start of the band, on the side away from the path
+      const label = document.createElement('div');
+      label.className = 'map-band-label';
+      label.textContent = t.name;
+      label.style.bottom = `${bottom + 8}px`;
+      label.style.left = posX(start) > 50 ? '15%' : '85%';
+      path.appendChild(label);
+      start = i;
+    }
+
+    // dotted trail between levels
+    for (let i = 0; i < N - 1; i++) {
+      for (const k of [0.25, 0.5, 0.75]) {
+        const d = document.createElement('div');
+        d.className = `map-dot${i + 1 < campaign.unlocked ? ' done' : ''}`;
+        d.style.left = `${posX(i) + (posX(i + 1) - posX(i)) * k}%`;
+        d.style.bottom = `${posY(i) + gap * k}px`;
+        path.appendChild(d);
+      }
+    }
+
+    for (let i = 0; i < N; i++) {
+      const n = i + 1;
+      const lv = levels[i];
+      const open = n <= campaign.unlocked;
+      const stars = campaign.stars[i] || 0;
+      const node = document.createElement('button');
+      node.className = 'map-node';
+      node.dataset.level = String(n);
+      if (!open) node.classList.add('locked');
+      else if (stars > 0) node.classList.add('done');
+      if (n === campaign.unlocked && open && !stars) node.classList.add('current');
+      if (n === fresh) node.classList.add('fresh');
+      node.style.left = `${posX(i)}%`;
+      node.style.bottom = `${posY(i)}px`;
+      node.style.setProperty('--node', hex(THEMES[lv.theme].accent));
+      node.setAttribute('aria-label', open ? `Level ${n}, ${stars} stars` : `Level ${n}, locked`);
+      node.innerHTML = open ? `<span class="map-num">${n}</span>` : `<span class="map-lock">${LOCK_SVG}</span>`;
+      if (open && stars > 0) {
+        const s = document.createElement('div');
+        s.className = 'stars mini';
+        s.innerHTML = starsHtml(stars, 'still');
+        node.appendChild(s);
+      }
+      node.addEventListener('click', () => onPick(n));
+      path.appendChild(node);
+    }
+    this.mapGeom = { height, posY };
+  }
+
+  scrollMapTo(n) {
+    const scroll = $('map-scroll');
+    if (!this.mapGeom) return;
+    const y = this.mapGeom.height - this.mapGeom.posY(n - 1);
+    scroll.scrollTop = Math.max(0, y - scroll.clientHeight * 0.6);
+  }
+
+  setMapHeader(total, max, nextLevel) {
+    $('map-stars').innerHTML = `&#9733; ${total} / ${max}`;
+    const btn = $('map-continue');
+    btn.textContent = `Play Level ${nextLevel}`;
+    btn.dataset.level = String(nextLevel);
+  }
+
+  showLevelPop({ n, level, open, stars, features }) {
+    $('pop-title').textContent = `Level ${n}`;
+    $('pop-world').textContent = level.themeName;
+    $('pop-world').style.background = hex(THEMES[level.theme].skyTop);
+    $('pop-stars').innerHTML = starsHtml(open ? stars : 0, 'still');
+    const ul = $('pop-features');
+    ul.innerHTML = '';
+    const items = open ? features : [`Beat level ${n - 1} to open this level`];
+    for (const f of items) {
+      const li = document.createElement('li');
+      li.textContent = f;
+      ul.appendChild(li);
+    }
+    const play = $('pop-play');
+    play.hidden = !open;
+    play.dataset.level = String(n);
+    $('level-pop').hidden = false;
+  }
+
+  hideLevelPop() {
+    $('level-pop').hidden = true;
+  }
+
+  get levelPopOpen() {
+    return !$('level-pop').hidden;
+  }
+
+  // ---------------- party setup ----------------
+  renderParty(cfg, opts, controls, note) {
+    for (const seg of document.querySelectorAll('[data-party]')) {
+      const key = seg.dataset.party;
+      seg.innerHTML = '';
+      for (const [value, label, disabled] of opts[key]) {
+        const b = document.createElement('button');
+        b.className = 'seg-btn';
+        b.textContent = label;
+        b.disabled = !!disabled;
+        b.dataset.action = 'party-set';
+        b.dataset.partyKey = key;
+        b.dataset.partyValue = String(value);
+        b.classList.toggle('on', String(cfg[key]) === String(value));
+        b.setAttribute('aria-pressed', String(String(cfg[key]) === String(value)));
+        seg.appendChild(b);
+      }
+    }
+    $('party-arena').textContent = opts.arenaLabel;
+    const box = $('party-controls');
+    box.innerHTML = '';
+    controls.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = `pc-row${c.warn ? ' warn' : ''}`;
+      const tag = document.createElement('span');
+      tag.className = 'ptag';
+      tag.style.background = hex(PLAYER_COLORS[i]);
+      tag.textContent = `P${i + 1}`;
+      const txt = document.createElement('span');
+      txt.textContent = c.text;
+      row.append(tag, txt);
+      box.appendChild(row);
+    });
+    $('party-note').textContent = note || '';
+  }
+
+  // ---------------- HUD modes ----------------
+  setHudMode(mode) {
+    this.hud.classList.toggle('party', mode === 'party');
+  }
+
+  hudParty(names, wins, cpuWins, showCpu) {
+    const key = `${wins.join(',')}|${cpuWins}|${showCpu}|${names.length}`;
+    if (this.hudCache.party === key) return;
+    this.hudCache.party = key;
+    const el = $('hud-party');
+    el.innerHTML = '';
+    const add = (label, color, n) => {
+      const c = document.createElement('div');
+      c.className = 'score-chip';
+      c.style.setProperty('--pc', color);
+      c.innerHTML = `<b>${label}</b><span>${n}</span>`;
+      el.appendChild(c);
+    };
+    names.forEach((nm, i) => add(nm, hex(PLAYER_COLORS[i]), wins[i]));
+    if (showCpu) add('CPU', '#c7cbe0', cpuWins);
+  }
+
+  // floating "P1".."P4" tags above the players
+  partyLabels(list) {
+    const el = $('plabels');
+    if (!list) {
+      if (el.childElementCount) el.innerHTML = '';
+      return;
+    }
+    while (el.childElementCount < list.length) {
+      const d = document.createElement('div');
+      d.className = 'plabel';
+      el.appendChild(d);
+    }
+    while (el.childElementCount > list.length) el.lastChild.remove();
+    list.forEach((p, i) => {
+      const d = el.children[i];
+      if (d.textContent !== p.text) d.textContent = p.text;
+      d.style.background = hex(p.color);
+      d.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+      d.style.display = p.visible ? '' : 'none';
+    });
+  }
+
+  setPauseLabels(restart, quit) {
+    $('pause-restart').textContent = restart;
+    $('pause-quit').textContent = quit;
   }
 
   // ---------------- skins ----------------
@@ -119,12 +348,6 @@ export class UI {
     $('skin-status').textContent = unlocked ? (prev.id === selectedId ? 'Equipped' : 'Unlocked') : unlockText(prev);
     $('skin-progress-wrap').style.visibility = unlocked ? 'hidden' : 'visible';
     $('skin-progress').style.width = `${Math.round(unlockProgress(prev, stats) * 100)}%`;
-  }
-
-  setCheckpoint(text) {
-    const btn = $('checkpoint-btn');
-    btn.hidden = !text;
-    if (text) btn.textContent = text;
   }
 
   setDanger(on) {
@@ -168,8 +391,9 @@ export class UI {
     this.hud.classList.toggle('active', on);
   }
 
-  setTouch(on) {
+  setTouch(on, party = false) {
     this.touchEl.classList.toggle('active', on);
+    this.touchEl.classList.toggle('party', on && party);
   }
 
   setText(id, text) {
@@ -307,7 +531,14 @@ export class UI {
   }
 
   // ---------------- result screens ----------------
-  showClear(rows, score, note) {
+  showClear(rows, score, note, { stars = 0, campaign = false, last = false } = {}) {
+    $('clear-stars').hidden = !campaign;
+    $('clear-stars').innerHTML = starsHtml(stars);
+    $('clear-map').hidden = !campaign;
+    $('clear-next').hidden = last;
+    // without a Next button, Enter goes back to the map
+    $('clear-next').toggleAttribute('data-primary', !last);
+    $('clear-map').toggleAttribute('data-primary', last);
     const tally = $('clear-tally');
     tally.innerHTML = '';
     rows.forEach(([label, value], i) => {
@@ -334,6 +565,35 @@ export class UI {
     $('over-record').textContent = best.toLocaleString('en-US');
     $('over-unlocks').textContent = unlocks.length ? `New skin unlocked: ${unlocks.map((s) => s.name).join(', ')}!` : '';
     this.show('over');
+  }
+
+  showFail(n, tip) {
+    $('fail-level').textContent = `Level ${n}`;
+    $('fail-tip').textContent = tip;
+    this.show('fail');
+  }
+
+  showMatch(title, rows) {
+    $('match-title').textContent = title;
+    const t = $('match-table');
+    t.innerHTML = '';
+    for (const r of rows) {
+      const row = document.createElement('div');
+      row.className = `match-row${r.winner ? ' winner' : ''}`;
+      const tag = document.createElement('span');
+      tag.className = 'ptag';
+      tag.style.background = r.color;
+      tag.textContent = r.label;
+      const wins = document.createElement('span');
+      wins.className = 'match-wins';
+      wins.textContent = r.wins === 1 ? '1 round' : `${r.wins} rounds`;
+      const kos = document.createElement('span');
+      kos.className = 'muted';
+      kos.textContent = r.kos == null ? '' : `${r.kos} KOs`;
+      row.append(tag, wins, kos);
+      t.appendChild(row);
+    }
+    this.show('match');
   }
 
   fatal(msg) {

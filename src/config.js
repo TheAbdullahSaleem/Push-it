@@ -9,3 +9,6 @@ export const CONFIG = {
   extraLifeEvery: 2, // +1 life after clearing every Nth level
   saveKey: 'pushit3d.save.v1',
 };
+
+// Marker colours for the four Party mode players (rings, name tags, scoreboard).
+export const PLAYER_COLORS = [0xffd23f, 0x3fe0ff, 0xff5fb4, 0x9dff4f];

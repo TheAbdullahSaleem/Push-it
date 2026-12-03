@@ -216,10 +216,93 @@ test('new shapes: diamond and twin islands with a bridge', () => {
   assert.ok(!inShape('twin', 12, 0, 4), 'gap beside the bridge');
 });
 
-test('there are 20 hand-made levels and checkpoints point at real levels', async () => {
-  const { HANDMADE_COUNT, CHECKPOINTS } = await import('../src/sim/levels.js');
+test('the level map: 20 hand-made levels, 60 in total, all valid with descriptions', async () => {
+  const { HANDMADE_COUNT, CAMPAIGN_LEVELS, levelFeatures } = await import('../src/sim/levels.js');
   assert.equal(HANDMADE_COUNT, 20);
-  for (const c of CHECKPOINTS) assert.ok(getLevel(c).number === c);
+  assert.equal(CAMPAIGN_LEVELS, 60);
+  for (let n = 1; n <= CAMPAIGN_LEVELS; n++) {
+    const L = getLevel(n);
+    assert.equal(L.number, n);
+    assert.ok(THEMES[L.theme], `level ${n} theme`);
+    const f = levelFeatures(L);
+    assert.ok(f.length >= 1 && f[0].includes('rival'), `level ${n} features`);
+  }
+});
+
+function partySim(players, bots, seed = 7, arena = 'meadow') {
+  return import('../src/sim/levels.js').then(({ getPartyLevel }) => {
+    const level = getPartyLevel({ arena, fighters: players + bots, bots, botSkill: 'normal', seed });
+    const colors = [0xff6b6b, 0x3fa9f5, 0xff8fd0, 0x8bd450];
+    const humans = Array.from({ length: players }, (_, i) => ({ skin: { color: colors[i], acc: 'none' }, name: `P${i + 1}` }));
+    return new Sim({ level, party: { humans }, seed, suddenDeathAfter: 45 });
+  });
+}
+
+test('party: humans spawn spread out, with their own input each', async () => {
+  for (const [players, bots] of [[2, 0], [2, 3], [3, 2], [4, 4]]) {
+    const sim = await partySim(players, bots);
+    assert.equal(sim.mode, 'party');
+    assert.equal(sim.player, null);
+    assert.equal(sim.humans.length, players);
+    assert.equal(sim.fighters.length, players + bots);
+    assert.deepEqual(sim.humans.map((h) => h.playerIndex), [...Array(players).keys()]);
+    for (const h of sim.humans) {
+      assert.ok(sim.arena.supported(h.x, h.z), 'spawned on the floor');
+      assert.equal(h.baseMass, PHYS.playerMass);
+    }
+    for (let i = 0; i < players; i++) {
+      for (let j = i + 1; j < players; j++) {
+        const a = sim.humans[i];
+        const b = sim.humans[j];
+        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 3, 'players start apart');
+      }
+    }
+  }
+  // each player is driven only by its own entry in the input array
+  const sim = await partySim(2, 0);
+  sim.start();
+  const [a, b] = sim.humans;
+  const ax = a.x;
+  const bx = b.x;
+  for (let i = 0; i < 30; i++) sim.step(DT, [{ x: 1, z: 0, dash: false }, { x: 0, z: 0, dash: false }]);
+  assert.ok(a.x > ax + 0.2, 'P1 moved');
+  assert.ok(Math.abs(b.x - bx) < 0.01, 'P2 stayed');
+});
+
+test('party: last player standing wins the round, no respawns', async () => {
+  const sim = await partySim(3, 2);
+  sim.start();
+  const [p1, p2, p3] = sim.humans;
+  for (const f of sim.fighters) if (!f.human) f.ai = null; // bots stand still
+  // push P1 off the arena
+  p1.x = 40;
+  run(sim, 2.5);
+  assert.equal(p1.state, 'out', 'humans have no lives in party mode');
+  assert.equal(sim.result, null, 'two players still in');
+  p2.x = 40;
+  const t = run(sim, 4);
+  assert.ok(t !== undefined && t >= 0);
+  assert.equal(sim.result, 'roundOver');
+  assert.equal(sim.winner, 2, 'P3 wins');
+  assert.equal(p3.state, 'alive');
+});
+
+test('party: everyone falling together is a draw', async () => {
+  const sim = await partySim(2, 0);
+  sim.start();
+  for (const h of sim.humans) h.x = 40;
+  run(sim, 4);
+  assert.equal(sim.result, 'roundOver');
+  assert.equal(sim.winner, 'draw');
+});
+
+test('party: bot-filled rounds always finish when players just stand', async () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const sim = await partySim(2, 4, seed, 'random');
+    sim.start();
+    run(sim, 140);
+    assert.equal(sim.result, 'roundOver', `seed ${seed} finished`);
+  }
 });
 
 test('Easy difficulty: softer hits and a wider ledge grace than Hard', async () => {

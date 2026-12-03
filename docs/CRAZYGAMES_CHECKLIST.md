@@ -13,11 +13,11 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
 
 ## 1. Build and package
 
-- ✅ Production build: `npm run build`. Output is `dist/`: `index.html` plus 2 assets, about 0.66 MB.
+- ✅ Production build: `npm run build`. Output is `dist/`: `index.html` plus 2 assets, about 0.69 MB.
 - ✅ Every path is relative (`base: './'` in `vite.config.js`). `npm run package` checks this.
 - ✅ File count is 3. The limit is 1500.
-- ✅ Total size is about 0.66 MB. The limit is 250 MB (50 MB without the SDK).
-- ✅ Initial download is about 0.66 MB.
+- ✅ Total size is about 0.69 MB. The limit is 250 MB (50 MB without the SDK).
+- ✅ Initial download is about 0.69 MB.
   - The limit is 50 MB, or 20 MB or less to be eligible for the mobile homepage.
   - Everything loads before the first `gameplayStart`.
 - ✅ Upload file: `npm run package` creates `release/push-it-3d-1.0.0.zip`, with `index.html` at the zip root.
@@ -72,7 +72,7 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
 - ✅ Name and assets are original. Everything is procedural, and there are no third-party art or sound assets.
 - ✅ Content suits PEGI 12: cartoon blobs bumping each other, with no violence or blood.
 - ✅ The game is complete:
-  - Title, tutorial, 20 hand-made levels followed by endless generated ones, six worlds, three difficulty levels, hazards and power-ups.
+  - Title, tutorial, a 60-level map with stars (20 hand-made levels, then generated ones), an Endless mode, a local multiplayer Party mode for 2-4 players, six worlds, three difficulty levels, hazards and power-ups.
   - Scoring, combos, lives, 10 unlockable skins, settings, saved progress, pause, and the level clear and game over screens.
 
 ## 5. Manual test pass on the CrazyGames QA tool
@@ -80,10 +80,11 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
 Upload the zip on developer.crazygames.com and open the **preview / QA tool**.
 
 1. 🔁 The game loads. The loading bar disappears, the menu appears and its background match plays.
-2. 🔁 The SDK log shows `init`, `loadingStart`, `loadingStop`, and `gameplayStart` when you press PLAY.
+2. 🔁 The SDK log shows `init`, `loadingStart`, `loadingStop`, and `gameplayStart` when a level starts (PLAY, then a level on the map).
 3. 🔁 Pause with P or the button, and check that `gameplayStop` is logged. Resume and check that `gameplayStart` is logged.
 4. 🔁 Clear level 1 and check that `gameplayStop` is logged. Press Next Level and check that `gameplayStart` is logged.
-5. 🔁 Lose all lives. The Game Over screen should appear, and Play Again should start a fresh run.
+5. 🔁 Lose all lives on a map level: Try Again appears. In Endless, the Game Over screen appears and Play Again starts a fresh run.
+   - Party mode: play a match to the end. `gameplayStop` is logged on the result screen.
 6. 🔁 Toggle the platform's mute. All game audio stops, and turning sound on in-game does not bring it back.
 7. 🔁 Switch to fullscreen and back with the platform button. The game resizes correctly.
 8. 🔁 Reload. Best score, skin and settings are kept. If the data module is on, sign in and out to check that saves sync.
@@ -96,7 +97,7 @@ Upload the zip on developer.crazygames.com and open the **preview / QA tool**.
 - 📝 **Launch type:** Basic Launch.
 - 📝 **Progress Save:** turn it **on**, so the data module is enabled. The game also works with it off.
 - 📝 **Description** (suggested):
-  > Bump, dash and shove your way to victory! In Push It! 3D you are a bouncy blob on a floating arena. Smash every rival off the edge to clear the level. Six worlds add new twists: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, chain knockouts for combo points, and unlock 10 fun skins. How many levels can you survive?
+  > Bump, dash and shove your way to victory! In Push It! 3D you are a bouncy blob on a floating arena. Smash every rival off the edge to clear the level and earn up to 3 stars. Work through 60 levels across six worlds: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, chain knockouts for combo points, and unlock 10 fun skins. Then try Endless mode, or challenge up to 3 friends on one device in Party mode!
 - 📝 **Controls:** copy the block from [CONTROLS.md](CONTROLS.md).
 - 📝 **Covers:** run `npm run media` to create them in `media/`.
   - The sizes are landscape 1920×1080, portrait 800×1200 and square 800×800.

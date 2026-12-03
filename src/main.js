@@ -72,6 +72,14 @@ async function boot() {
     document.getElementById('stick-base'),
     document.getElementById('stick-knob'),
     document.getElementById('dash-btn'),
+    'touch1',
+  );
+  input.bindTouch(
+    document.getElementById('touch-zone-2'),
+    document.getElementById('stick-base-2'),
+    document.getElementById('stick-knob-2'),
+    document.getElementById('dash-btn-2'),
+    'touch2',
   );
 
   const game = new Game({ renderer, audio, input, ui, save, flags });
@@ -123,10 +131,26 @@ async function boot() {
   };
   if (params.has('test')) {
     // test-only helpers (never used by the game itself)
+    // endless run starting at level n
     window.__pushit.jumpToLevel = (n) => {
       game.save.data.seenHowTo = true;
-      game.startRun();
+      game.commitRun(false);
+      game.match = null;
+      game.run = game.newRun('endless', n);
       game.startLevel(n);
+    };
+    // level map: open levels up to n (with 1 star each) and play level n
+    window.__pushit.playLevel = (n) => {
+      game.save.data.seenHowTo = true;
+      const c = game.save.data.campaign;
+      c.unlocked = Math.max(c.unlocked, n);
+      while (c.stars.length < n - 1) c.stars.push(1);
+      game.startCampaignLevel(n);
+    };
+    // party: knock every player except winnerIndex out of the arena
+    window.__pushit.partyWin = (winnerIndex) => {
+      if (!game.sim || !game.sim.party) return;
+      for (const f of game.sim.humans) if (f.playerIndex !== winnerIndex) f.state = 'out';
     };
     window.__pushit.invulnerable = () => {
       if (game.sim && game.sim.player) game.sim.player.ghost = 1e9;

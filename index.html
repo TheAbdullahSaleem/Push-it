@@ -27,7 +27,10 @@
           <p class="tagline">Shove every rival off the edge!</p>
           <div class="menu-buttons">
             <button class="btn btn-primary btn-big" data-action="play" data-primary>PLAY</button>
-            <button class="btn btn-checkpoint" data-action="checkpoint" id="checkpoint-btn" hidden></button>
+            <div class="btn-row">
+              <button class="btn btn-mode btn-party" data-action="party">Party <small>2-4 players</small></button>
+              <button class="btn btn-mode btn-endless" data-action="endless">Endless <small>how far can you go?</small></button>
+            </div>
             <div class="btn-row">
               <button class="btn" data-action="skins">Skins</button>
               <button class="btn" data-action="howto">How to Play</button>
@@ -36,8 +39,54 @@
           </div>
           <div class="stats-row">
             <div class="stat"><span class="stat-label">Best Score</span><span class="stat-value" id="menu-best">0</span></div>
-            <div class="stat"><span class="stat-label">Best Level</span><span class="stat-value" id="menu-level">-</span></div>
+            <div class="stat"><span class="stat-label">Stars</span><span class="stat-value" id="menu-stars">0</span></div>
             <div class="stat"><span class="stat-label">Total KOs</span><span class="stat-value" id="menu-kos">0</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level map -->
+      <section id="screen-map" class="screen map-screen">
+        <div class="map-header">
+          <button class="btn btn-small" data-action="back">&#9664; Menu</button>
+          <div class="map-title">Levels</div>
+          <div class="map-stars" id="map-stars">&#9733; 0 / 180</div>
+        </div>
+        <div class="map-scroll" id="map-scroll">
+          <div class="map-path" id="map-path"></div>
+        </div>
+        <div class="map-footer">
+          <button class="btn btn-primary" data-action="map-continue" id="map-continue" data-primary>Play Level 1</button>
+        </div>
+        <div class="level-pop" id="level-pop" hidden>
+          <div class="panel level-pop-panel">
+            <button class="pop-close" data-action="pop-close" aria-label="Close">&#10005;</button>
+            <div class="pop-world" id="pop-world">Sunny Meadow</div>
+            <h2 id="pop-title">Level 1</h2>
+            <div class="stars big" id="pop-stars"></div>
+            <ul class="pop-features" id="pop-features"></ul>
+            <button class="btn btn-primary" data-action="pop-play" id="pop-play">Play</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Party (local multiplayer) setup -->
+      <section id="screen-party" class="screen">
+        <div class="panel party-panel">
+          <h2>Party Mode</h2>
+          <p class="muted small party-sub">Local multiplayer on one device. Last blob standing wins the round!</p>
+          <div class="party-grid">
+            <div class="setting"><span>Players</span><div class="seg" data-party="players"></div></div>
+            <div class="setting"><span>CPU bots</span><div class="seg" data-party="bots"></div></div>
+            <div class="setting"><span>Bot skill</span><div class="seg" data-party="botSkill"></div></div>
+            <div class="setting"><span>First to</span><div class="seg" data-party="rounds"></div></div>
+            <div class="setting"><span>Arena</span><button class="cycle" data-action="party-arena" id="party-arena"></button></div>
+          </div>
+          <div class="party-controls" id="party-controls"></div>
+          <p class="muted small" id="party-note"></p>
+          <div class="btn-row">
+            <button class="btn" data-action="back">Back</button>
+            <button class="btn btn-primary" data-action="party-start" data-primary>Start Match</button>
           </div>
         </div>
       </section>
@@ -67,7 +116,7 @@
             <div class="howto-block">
               <h3>Goal</h3>
               <p>Knock every rival off the floating arena. Clear the level to move on. Each world adds new hazards.</p>
-              <p>Falling off costs a life. You start with <b>3 lives</b> (4 on Easy) and earn one back every 2 levels. Reach a new world to start future runs from there.</p>
+              <p>Falling off costs a life. You get <b>3 lives</b> per level (4 on Easy). Lose none for <b>3 stars</b>. Beat a level to open the next one on the map.</p>
             </div>
             <div class="howto-block">
               <h3>Controls</h3>
@@ -77,6 +126,7 @@
                 <tr><td><kbd>P</kbd></td><td>Pause</td></tr>
                 <tr><td>Touch</td><td>Drag on the left half to move, tap DASH</td></tr>
                 <tr><td>Gamepad</td><td>Left stick + A</td></tr>
+                <tr><td>Party</td><td>P1 <kbd>WASD</kbd>+<kbd>Space</kbd>, P2 <kbd>Arrows</kbd>+<kbd>Enter</kbd>, P3/P4 gamepads</td></tr>
               </table>
             </div>
             <div class="howto-block">
@@ -126,6 +176,7 @@
         <div class="hud-center">
           <div class="hud-rivals" id="hud-rivals"></div>
           <div class="hud-rivals-label" id="hud-rivals-label"></div>
+          <div class="hud-party" id="hud-party"></div>
         </div>
         <div class="hud-right">
           <div class="hud-score" id="hud-score">0</div>
@@ -142,12 +193,17 @@
       <div id="banner" class="banner"></div>
       <div id="hint" class="hint"></div>
       <div id="popups" class="popups"></div>
+      <div id="plabels" class="plabels"></div>
 
       <!-- Touch controls -->
       <div id="touch" class="touch">
         <div class="touch-zone" id="touch-zone"></div>
         <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
         <button class="dash-btn" id="dash-btn" aria-label="Dash">DASH</button>
+        <!-- second player's controls (2-player touch party) -->
+        <div class="touch-zone p2" id="touch-zone-2"></div>
+        <div class="stick-base p2" id="stick-base-2"><div class="stick-knob" id="stick-knob-2"></div></div>
+        <button class="dash-btn p2" id="dash-btn-2" aria-label="Player 2 dash">DASH</button>
       </div>
 
       <!-- Pause -->
@@ -156,8 +212,8 @@
           <h2>Paused</h2>
           <button class="btn btn-primary" data-action="resume" data-primary>Resume</button>
           <button class="btn" data-action="settings">Settings</button>
-          <button class="btn" data-action="restart">Restart Run</button>
-          <button class="btn" data-action="quit">Main Menu</button>
+          <button class="btn" data-action="restart" id="pause-restart">Restart</button>
+          <button class="btn" data-action="quit" id="pause-quit">Main Menu</button>
         </div>
       </section>
 
@@ -165,10 +221,34 @@
       <section id="screen-clear" class="screen dim">
         <div class="panel small-panel">
           <h2 class="celebrate">Level Clear!</h2>
+          <div class="stars big" id="clear-stars"></div>
           <div class="tally" id="clear-tally"></div>
           <div class="tally-total"><span>Score</span><span id="clear-score">0</span></div>
           <p class="bonus-note" id="clear-note"></p>
-          <button class="btn btn-primary" data-action="next" data-primary>Next Level</button>
+          <button class="btn btn-primary" data-action="next" id="clear-next" data-primary>Next Level</button>
+          <button class="btn" data-action="map" id="clear-map">Level Map</button>
+        </div>
+      </section>
+
+      <!-- Level failed (level map) -->
+      <section id="screen-fail" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Out of Lives!</h2>
+          <p class="fail-level" id="fail-level">Level 1</p>
+          <p class="muted" id="fail-tip">Tip: dash into rivals from the middle of the arena.</p>
+          <button class="btn btn-primary" data-action="retry" data-primary>Try Again</button>
+          <button class="btn" data-action="map">Level Map</button>
+        </div>
+      </section>
+
+      <!-- Party match result -->
+      <section id="screen-match" class="screen dim">
+        <div class="panel small-panel">
+          <h2 class="celebrate" id="match-title">Player 1 wins!</h2>
+          <div class="match-table" id="match-table"></div>
+          <button class="btn btn-primary" data-action="rematch" data-primary>Rematch</button>
+          <button class="btn" data-action="party">Party Setup</button>
+          <button class="btn" data-action="menu">Main Menu</button>
         </div>
       </section>
 

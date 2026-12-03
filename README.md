@@ -1,10 +1,10 @@
 # Push It! 3D
 
-A 3D physics arena brawler for the browser. You are a bouncy blob on a floating arena. Shove every rival off the edge, dodge spinning sweepers and crumbling floors, grab power-ups, and see how many levels you can survive.
+A 3D physics arena brawler for the browser. You are a bouncy blob on a floating arena. Shove every rival off the edge, dodge spinning sweepers and crumbling floors, and grab power-ups. Work through a 60-level map, see how far you get in Endless mode, or battle up to 3 friends on one device in Party mode.
 
 - **Engine:** [three.js](https://threejs.org) (WebGL), bundled with [Vite](https://vitejs.dev).
 - **Assets:** none. All geometry, materials, effects, music and sound effects are generated in code. There are no image, model or audio files.
-- **Size:** about 0.66 MB uncompressed and 175 KB gzipped. The build is 3 files.
+- **Size:** about 0.69 MB uncompressed and 185 KB gzipped. The build is 3 files.
 - **Platform:** made for the CrazyGames Basic Launch. It also runs on any static web host, with or without the CrazyGames SDK.
 - **Play online:** https://theabdullahsaleem.github.io/Push-it/ (GitHub Pages, standalone build).
 
@@ -35,9 +35,12 @@ Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.ht
 
 ## Gameplay
 
-- **Goal:** knock every rival off the arena to clear the level. Falling off costs a life. You start with 3 lives (4 on Easy) and get one back after every 2nd level, up to 5. The run ends when you run out of lives.
+- **Goal:** knock every rival off the arena to clear the level. Falling off costs a life.
+- **Modes:**
+  - **Level map (PLAY):** 60 levels on a winding map, one coloured band per world. A level opens only after you beat the one before it. Each level gives 3 lives (4 on Easy) and 1–3 stars: 3 for losing no lives, 2 for losing one, 1 otherwise. Tap a level for its world, rivals and hazards, then Play. Running out of lives offers Try Again or the map. The header shows your total stars.
+  - **Endless:** one run from level 1 that never ends. You keep your lives between levels and get one back after every 2nd level, up to 5. The run ends when you run out of lives; the best score is saved.
+  - **Party (local multiplayer):** 2–4 players on one device, with 0–4 optional CPU bots. Last player standing wins the round; the first to 3, 5 or 7 round wins takes the match. Choose bot skill and the arena (random or one world). Controls: P1 WASD + Space, P2 arrows + Enter, P3 and P4 gamepads. On touch screens two players share the screen, each with a joystick and DASH button on their half. Online play would need a game server, so Party mode is local only.
 - **Difficulty:** Easy / Normal / Hard in Settings. It changes bot skill, how hard you get knocked back, and how far you can lean over an edge before falling. You are slightly heavier than the bots on every setting.
-- **Start from a world:** once you reach a new world, the menu lets you start later runs from that world's first level (levels 1, 5, 8, 11, 14, 17 and 21).
 - **Dash-smash:** a short burst of speed that slams anything you hit. It is the main way to push rivals. It has a cooldown, shown by the DASH meter.
 - **Scoring:**
   - KO: 100 points × your combo (chain KOs within 4 seconds).
@@ -58,10 +61,10 @@ Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.ht
 - **Worlds:** Sunny Meadow, Frosty Glacier (ice), Candy Clouds, Molten Peak (lava), Sunset Dunes and Neon Grid. Arenas come in seven shapes: circle, square, octagon, diamond, ring with a hole, plus, and twin islands joined by a bridge.
 - **Levels:**
   - Levels 1–20 are hand-tuned. They introduce one mechanic at a time and explain each with a hint.
-  - From level 21, levels are generated without end and slowly get harder: more and smarter bots, and more hazards.
+  - From level 21, levels are generated (40 more on the map, without end in Endless mode) and slowly get harder: more and smarter bots, and more hazards.
   - Every level starts with the blobs dropping in from the sky. A red glow warns you when you're standing on the edge.
 - **Skins:** 10 skins with procedural accessories (cap, leaf, bow, horns, crown, headband, halo, antenna). They unlock by best level, lifetime KOs, best score and runs played. Locked skins show their requirement and your progress.
-- **Saving:** best score, best level, total KOs, runs played, selected skin and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
+- **Saving:** level map progress (open levels and stars), best score, best level, total KOs, runs played, selected skin, Party setup and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
 
 Full controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
@@ -70,12 +73,12 @@ Full controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 ```
 index.html               page shell with every screen (menu, skins, how to play, settings, HUD, pause, results)
 src/main.js              boot: SDK init, save load, renderer/audio/input setup, main loop, test hooks, cover staging
-src/game.js              state machine, run/level flow, scoring, combos, unlocks, SDK gameplay events
+src/game.js              state machine: level map, endless runs, party matches, scoring, combos, unlocks, SDK events
 src/sim/                 pure gameplay simulation (no rendering, unit-tested)
-  sim.js                 fixed-step physics, collisions, dash, hazards, power-ups, lives, win/lose
+  sim.js                 fixed-step physics, collisions, dash, hazards, power-ups, lives, win/lose, party rounds
   ai.js                  bot brains: target choice, edge safety, sweeper avoidance, dash timing
   arena.js               tile grid, shapes, shrinking, safety field
-  levels.js              worlds and level definitions (hand-made 1-10, generated 11+)
+  levels.js              worlds, level definitions (hand-made 1-20, generated 21+), party arenas
   rng.js                 seeded RNG
 src/render/              three.js presentation
   renderer.js            scene, instanced tiles, hazards, fighters, power-ups, camera, skin showcase
@@ -83,8 +86,8 @@ src/render/              three.js presentation
   effects.js             particle system and shockwave rings
   env.js                 sky dome, animated water/lava/neon abyss shader, floating islands, clouds, embers, snow, stars
 src/audio.js             synthesized SFX and per-world music sequencer (Web Audio)
-src/input.js             keyboard (layout independent), touch joystick + dash button, gamepad
-src/ui.js                DOM screens and HUD
+src/input.js             control schemes: two keyboard sets, two gamepads, two touch sets (solo uses all)
+src/ui.js                DOM screens, level map, party setup and HUD
 src/platform.js          CrazyGames SDK v3 wrapper; every call guarded
 src/storage.js           save data (SDK data module or localStorage)
 src/skins.js             skin catalogue and unlock rules
@@ -126,15 +129,17 @@ You can test the SDK locally: `npm run preview` opens on localhost, where the SD
 
 ## Testing
 
-- `npm test` runs 15 simulation tests. They cover level validity, spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism and bot colours.
+- `npm test` runs 22 simulation tests. They cover level validity (all 60 map levels), spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism, bot colours, difficulty, and Party mode (spawns, separate inputs, last-player-standing, draws, rounds always finishing).
 - `npm run test:e2e` runs the production build in a real browser and checks:
   - Menu, settings toggles, skins (locked and unlocked), and the tutorial on first play.
+  - The level map: stars, the next level unlocking, locked levels, the level popup, Try Again, and progress surviving a reload.
+  - Endless mode, and a Party match: per-player keyboard controls, name tags, round wins, the match result and Rematch.
   - Keyboard movement and dash, P to pause and resume, and that gameplay stays frozen while paused.
   - About 14 seconds of real play with keyboard input.
   - Level clear, then Next Level; game over, then Play Again; and quitting from the pause menu.
   - Save data surviving a reload.
   - The same flows with the SDK blocked.
-  - Touch joystick, DASH and pause buttons at 800×450.
+  - Touch joystick, DASH and pause buttons at 800×450, and the 2-player touch Party.
   - Portrait 450×800 and 1920×1080 layouts.
   - `muteAudio`.
   - No console errors anywhere.
@@ -142,7 +147,7 @@ You can test the SDK locally: `npm run preview` opens on localhost, where the SD
   Screenshots go to `test-results/`.
 - Physics runs at a fixed 120 Hz step, so the game plays the same at 60, 144 or 165 Hz.
 
-Test-only hooks (`window.__pushit.forceResult`, `jumpToLevel`, `invulnerable`) exist only when the URL contains `?test`. A normal page has just a read-only `snapshot()`.
+Test-only hooks (`window.__pushit.forceResult`, `jumpToLevel`, `playLevel`, `partyWin`, `invulnerable`) exist only when the URL contains `?test`. A normal page has just a read-only `snapshot()`.
 
 ## Media for submission
 
