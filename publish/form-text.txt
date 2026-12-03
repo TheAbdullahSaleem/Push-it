@@ -1,0 +1,29 @@
+=== TITLE ===
+Push It! 3D
+
+=== SHORT DESCRIPTION ===
+Shove every rival off the floating arena! 60 levels, 3 stars each, plus Endless and 2-4 player Party mode.
+
+=== DESCRIPTION ===
+Bump, dash and shove your way to victory! In Push It! 3D you are a bouncy blob on a floating arena. Smash every rival off the edge to clear the level and earn up to 3 stars.
+
+Work through 60 levels on the level map across six worlds: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, chain knockouts for combo points, and unlock 10 fun skins.
+
+Then see how far you get in Endless mode, or challenge up to 3 friends on one device in Party mode. Last blob standing wins!
+
+=== CONTROLS ===
+Move: WASD / Arrow keys (touch: drag on the left side)
+Dash-smash: Space or Shift (touch: DASH button)
+Pause: P
+Gamepad: left stick to move, A to dash
+Party (2-4 players): P1 WASD + Space, P2 Arrows + Enter, P3/P4 gamepads
+
+=== SUGGESTED TAGS ===
+3D, Physics, Arena, Brawl, Push, Sumo, Local multiplayer, 2 Player, Casual, Levels, Bots
+
+=== SETTINGS ===
+Launch type: Basic Launch
+Progress Save: On
+Orientation: Landscape on desktop; landscape and portrait on mobile
+Mobile support: Yes (touch controls)
+Multiplayer: Local only (same device)
