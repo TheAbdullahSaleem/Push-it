@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Push It! 3D - shove every rival off the floating arena in this physics brawler." />
+    <title>Push It! 3D</title>
+    <link rel="icon" href="data:," />
+    <!-- CrazyGames HTML5 SDK v3. The game runs standalone if this fails to load. -->
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Push It! 3D game view"></canvas>
+
+      <!-- Loading -->
+      <section id="screen-loading" class="screen active" aria-live="polite">
+        <div class="logo"><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+        <div class="loadbar"><div class="loadbar-fill" id="load-fill"></div></div>
+        <p class="muted" id="load-text">Loading...</p>
+      </section>
+
+      <!-- Main menu -->
+      <section id="screen-menu" class="screen">
+        <div class="menu-wrap">
+          <div class="logo big"><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+          <p class="tagline">Shove every rival off the edge!</p>
+          <div class="menu-buttons">
+            <button class="btn btn-primary btn-big" data-action="play" data-primary>PLAY</button>
+            <button class="btn btn-checkpoint" data-action="checkpoint" id="checkpoint-btn" hidden></button>
+            <div class="btn-row">
+              <button class="btn" data-action="skins">Skins</button>
+              <button class="btn" data-action="howto">How to Play</button>
+              <button class="btn" data-action="settings">Settings</button>
+            </div>
+          </div>
+          <div class="stats-row">
+            <div class="stat"><span class="stat-label">Best Score</span><span class="stat-value" id="menu-best">0</span></div>
+            <div class="stat"><span class="stat-label">Best Level</span><span class="stat-value" id="menu-level">-</span></div>
+            <div class="stat"><span class="stat-label">Total KOs</span><span class="stat-value" id="menu-kos">0</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Skins -->
+      <section id="screen-skins" class="screen">
+        <div class="skins-layout">
+          <div class="skins-preview-space" aria-hidden="true"></div>
+          <div class="panel skins-panel">
+            <h2>Skins</h2>
+            <div class="skin-info">
+              <div class="skin-name" id="skin-name">Coral</div>
+              <div class="skin-status" id="skin-status">Equipped</div>
+              <div class="progress" id="skin-progress-wrap"><div class="progress-fill" id="skin-progress"></div></div>
+            </div>
+            <div class="skin-grid" id="skin-grid"></div>
+            <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to play -->
+      <section id="screen-howto" class="screen">
+        <div class="panel howto-panel">
+          <h2>How to Play</h2>
+          <div class="howto-grid">
+            <div class="howto-block">
+              <h3>Goal</h3>
+              <p>Knock every rival off the floating arena. Clear the level to move on. Each world adds new hazards.</p>
+              <p>Falling off costs a life. You start with <b>3 lives</b> (4 on Easy) and earn one back every 2 levels. Reach a new world to start future runs from there.</p>
+            </div>
+            <div class="howto-block">
+              <h3>Controls</h3>
+              <table class="keys">
+                <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>&#8592;</kbd><kbd>&#8593;</kbd><kbd>&#8594;</kbd><kbd>&#8595;</kbd></td><td>Move</td></tr>
+                <tr><td><kbd>Space</kbd> / <kbd>Shift</kbd></td><td>Dash-smash</td></tr>
+                <tr><td><kbd>P</kbd></td><td>Pause</td></tr>
+                <tr><td>Touch</td><td>Drag on the left half to move, tap DASH</td></tr>
+                <tr><td>Gamepad</td><td>Left stick + A</td></tr>
+              </table>
+            </div>
+            <div class="howto-block">
+              <h3>Power-ups</h3>
+              <ul class="legend">
+                <li><span class="dot" style="background:#ff4d4d"></span><b>Mega</b>: grow huge and heavy</li>
+                <li><span class="dot" style="background:#ffd23f"></span><b>Turbo</b>: speed boost and fast dashes</li>
+                <li><span class="dot" style="background:#41d9ff"></span><b>Shockwave</b>: blasts everyone nearby away</li>
+              </ul>
+            </div>
+            <div class="howto-block">
+              <h3>Tips</h3>
+              <ul class="legend">
+                <li>Get between a rival and the centre, then dash.</li>
+                <li>Red flashing tiles are about to drop!</li>
+                <li>Chain knockouts within 4 seconds for combo points.</li>
+              </ul>
+            </div>
+          </div>
+          <button class="btn btn-primary" data-action="back" data-primary id="howto-continue">Got it!</button>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="screen-settings" class="screen">
+        <div class="panel settings-panel">
+          <h2>Settings</h2>
+          <div class="setting"><span>Difficulty</span><button class="cycle" data-setting="difficulty"></button></div>
+          <div class="setting"><span>Sound effects</span><button class="toggle" data-setting="sfx"></button></div>
+          <div class="setting"><span>Music</span><button class="toggle" data-setting="music"></button></div>
+          <div class="setting"><span>Camera shake</span><button class="toggle" data-setting="shake"></button></div>
+          <div class="setting"><span>Graphics</span><button class="cycle" data-setting="quality"></button></div>
+          <div class="setting"><span>Touch controls</span><button class="cycle" data-setting="touch"></button></div>
+          <div class="setting"><span>Progress</span><button class="btn btn-danger btn-small" data-action="reset" id="reset-btn">Reset progress</button></div>
+          <p class="muted small" id="mute-note" hidden>Audio is muted by the platform.</p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
+      <!-- In-game HUD -->
+      <section id="hud" class="hud">
+        <div class="hud-left">
+          <div class="hud-level" id="hud-level">LEVEL 1</div>
+          <div class="hud-world" id="hud-world">Sunny Meadow</div>
+          <div class="hud-lives" id="hud-lives"></div>
+        </div>
+        <div class="hud-center">
+          <div class="hud-rivals" id="hud-rivals"></div>
+          <div class="hud-rivals-label" id="hud-rivals-label"></div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-score" id="hud-score">0</div>
+          <button class="btn-icon" data-action="pause" aria-label="Pause">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" /></svg>
+          </button>
+        </div>
+        <div class="hud-bottom">
+          <div class="power-chip" id="power-chip" hidden><span id="power-name">MEGA</span><div class="power-bar"><div id="power-fill"></div></div></div>
+          <div class="dash-meter" id="dash-meter"><div class="dash-fill" id="dash-fill"></div><span>DASH</span></div>
+        </div>
+      </section>
+      <div id="danger" class="danger" aria-hidden="true"></div>
+      <div id="banner" class="banner"></div>
+      <div id="hint" class="hint"></div>
+      <div id="popups" class="popups"></div>
+
+      <!-- Touch controls -->
+      <div id="touch" class="touch">
+        <div class="touch-zone" id="touch-zone"></div>
+        <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
+        <button class="dash-btn" id="dash-btn" aria-label="Dash">DASH</button>
+      </div>
+
+      <!-- Pause -->
+      <section id="screen-pause" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Paused</h2>
+          <button class="btn btn-primary" data-action="resume" data-primary>Resume</button>
+          <button class="btn" data-action="settings">Settings</button>
+          <button class="btn" data-action="restart">Restart Run</button>
+          <button class="btn" data-action="quit">Main Menu</button>
+        </div>
+      </section>
+
+      <!-- Level clear -->
+      <section id="screen-clear" class="screen dim">
+        <div class="panel small-panel">
+          <h2 class="celebrate">Level Clear!</h2>
+          <div class="tally" id="clear-tally"></div>
+          <div class="tally-total"><span>Score</span><span id="clear-score">0</span></div>
+          <p class="bonus-note" id="clear-note"></p>
+          <button class="btn btn-primary" data-action="next" data-primary>Next Level</button>
+        </div>
+      </section>
+
+      <!-- Game over -->
+      <section id="screen-over" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Game Over</h2>
+          <div class="final-score" id="over-score">0</div>
+          <div class="new-best" id="over-best" hidden>NEW BEST!</div>
+          <div class="over-stats">
+            <div class="stat"><span class="stat-label">Level</span><span class="stat-value" id="over-level">1</span></div>
+            <div class="stat"><span class="stat-label">KOs</span><span class="stat-value" id="over-kos">0</span></div>
+            <div class="stat"><span class="stat-label">Best</span><span class="stat-value" id="over-record">0</span></div>
+          </div>
+          <p class="bonus-note" id="over-unlocks"></p>
+          <button class="btn btn-primary" data-action="again" data-primary>Play Again</button>
+          <button class="btn" data-action="menu">Main Menu</button>
+        </div>
+      </section>
+
+      <div id="toast" class="toast"></div>
+      <div id="cover-title" class="cover-title" hidden><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+      <div id="fatal" class="fatal" hidden></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  // The root index.html is the Vite source entry and cannot run without Vite.
+  // Static servers (Live Server) must serve the production build instead.
+  // Run `npm run build` first.
+  "liveServer.settings.root": "/dist"
+}

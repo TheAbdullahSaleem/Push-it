@@ -1,0 +1,164 @@
+# Push It! 3D
+
+A 3D physics arena brawler for the browser. You are a bouncy blob on a floating arena. Shove every rival off the edge, dodge spinning sweepers and crumbling floors, grab power-ups, and see how many levels you can survive.
+
+- **Engine:** [three.js](https://threejs.org) (WebGL), bundled with [Vite](https://vitejs.dev).
+- **Assets:** none. All geometry, materials, effects, music and sound effects are generated in code. There are no image, model or audio files.
+- **Size:** about 0.66 MB uncompressed and 175 KB gzipped. The build is 3 files.
+- **Platform:** made for the CrazyGames Basic Launch. It also runs on any static web host, with or without the CrazyGames SDK.
+- **Play online:** https://theabdullahsaleem.github.io/Push-it/ (GitHub Pages, standalone build).
+
+## Requirements
+
+- Node.js 20 or newer (tested with Node 24) and npm.
+- To run the browser tests and capture media: Microsoft Edge or Google Chrome installed. playwright-core uses your installed browser and downloads nothing. To use another Chromium binary, set `CHROME_PATH`.
+
+## Setup and commands
+
+```bash
+npm install          # install dependencies (three, vite, playwright-core)
+npm run dev          # dev server at http://localhost:5173 with hot reload
+npm test             # simulation unit tests (Node test runner, no browser)
+npm run build        # production build to dist/ (for CrazyGames, includes the SDK)
+npm run build:web    # standalone build to dist/ without the CrazyGames SDK (GitHub Pages, itch.io, your own site)
+npm run preview      # serve dist/ at http://localhost:4173
+npm run test:e2e     # play the production build in headless Edge/Chrome (needs a build)
+npm run package      # zip dist/ to release/push-it-3d-<version>.zip and check CrazyGames limits
+npm run media        # render cover images and gameplay videos to media/ (needs a build)
+npm run release      # test + build + e2e + package, in that order
+npm run balance      # difficulty report: simulated win rates per level (add -- easy / -- hard)
+```
+
+> **VS Code Live Server / Live Preview:** don't open the root `index.html` with them. It is Vite's source entry and fails with a "MIME type" module error. Run `npm run build`, then open **`dist/index.html`** instead, or use `npm run dev`. The included `.vscode/settings.json` already points Live Server at `dist/`.
+
+Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.html` and `assets/`, and every path in it is relative.
+
+## Gameplay
+
+- **Goal:** knock every rival off the arena to clear the level. Falling off costs a life. You start with 3 lives (4 on Easy) and get one back after every 2nd level, up to 5. The run ends when you run out of lives.
+- **Difficulty:** Easy / Normal / Hard in Settings. It changes bot skill, how hard you get knocked back, and how far you can lean over an edge before falling. You are slightly heavier than the bots on every setting.
+- **Start from a world:** once you reach a new world, the menu lets you start later runs from that world's first level (levels 1, 5, 8, 11, 14, 17 and 21).
+- **Dash-smash:** a short burst of speed that slams anything you hit. It is the main way to push rivals. It has a cooldown, shown by the DASH meter.
+- **Scoring:**
+  - KO: 100 points × your combo (chain KOs within 4 seconds).
+  - Rival falling off on its own: 25 points.
+  - Level bonus: 150 + 50 × level.
+  - Speed bonus: up to 300.
+  - Flawless bonus (no lives lost in the level): 250.
+- **Power-ups:**
+  - Mega (red): huge and heavy for 7 seconds.
+  - Turbo (yellow): faster, with quicker dashes, for 7 seconds.
+  - Shockwave (blue): instantly blasts everyone nearby.
+- **Hazards:**
+  - Bumpers bounce you hard.
+  - Sweepers are rotating bars.
+  - On shrinking arenas, red flashing tiles drop soon after.
+  - Ice is slippery.
+  - Levels that do not shrink go into Sudden Death after 70 seconds, so every level ends.
+- **Worlds:** Sunny Meadow, Frosty Glacier (ice), Candy Clouds, Molten Peak (lava), Sunset Dunes and Neon Grid. Arenas come in seven shapes: circle, square, octagon, diamond, ring with a hole, plus, and twin islands joined by a bridge.
+- **Levels:**
+  - Levels 1–20 are hand-tuned. They introduce one mechanic at a time and explain each with a hint.
+  - From level 21, levels are generated without end and slowly get harder: more and smarter bots, and more hazards.
+  - Every level starts with the blobs dropping in from the sky. A red glow warns you when you're standing on the edge.
+- **Skins:** 10 skins with procedural accessories (cap, leaf, bow, horns, crown, headband, halo, antenna). They unlock by best level, lifetime KOs, best score and runs played. Locked skins show their requirement and your progress.
+- **Saving:** best score, best level, total KOs, runs played, selected skin and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
+
+Full controls: [docs/CONTROLS.md](docs/CONTROLS.md).
+
+## Project layout
+
+```
+index.html               page shell with every screen (menu, skins, how to play, settings, HUD, pause, results)
+src/main.js              boot: SDK init, save load, renderer/audio/input setup, main loop, test hooks, cover staging
+src/game.js              state machine, run/level flow, scoring, combos, unlocks, SDK gameplay events
+src/sim/                 pure gameplay simulation (no rendering, unit-tested)
+  sim.js                 fixed-step physics, collisions, dash, hazards, power-ups, lives, win/lose
+  ai.js                  bot brains: target choice, edge safety, sweeper avoidance, dash timing
+  arena.js               tile grid, shapes, shrinking, safety field
+  levels.js              worlds and level definitions (hand-made 1-10, generated 11+)
+  rng.js                 seeded RNG
+src/render/              three.js presentation
+  renderer.js            scene, instanced tiles, hazards, fighters, power-ups, camera, skin showcase
+  blob.js                procedural characters and accessories
+  effects.js             particle system and shockwave rings
+  env.js                 sky dome, animated water/lava/neon abyss shader, floating islands, clouds, embers, snow, stars
+src/audio.js             synthesized SFX and per-world music sequencer (Web Audio)
+src/input.js             keyboard (layout independent), touch joystick + dash button, gamepad
+src/ui.js                DOM screens and HUD
+src/platform.js          CrazyGames SDK v3 wrapper; every call guarded
+src/storage.js           save data (SDK data module or localStorage)
+src/skins.js             skin catalogue and unlock rules
+src/config.js            switches (ads off for Basic Launch, lives)
+src/styles.css           UI styles, responsive from 800x450 to 1080p and portrait
+tests/sim.test.js        unit tests for physics, AI, levels and determinism
+tests/e2e.mjs            browser tests of the production build
+scripts/package-zip.mjs  zip + size/file-count/relative-path checks
+scripts/capture-media.mjs  cover images and preview videos
+docs/                    controls guide and CrazyGames checklist
+```
+
+## Deploying to GitHub Pages
+
+`.github/workflows/deploy-pages.yml` runs on every push to `main`. It runs the unit tests, builds the standalone version (`npm run build:web`) and publishes `dist/` to GitHub Pages.
+
+One-time setup: on GitHub, open the repository's **Settings → Pages** and set **Source** to **GitHub Actions**.
+
+The standalone build leaves out the CrazyGames SDK on purpose, because the SDK locks the game to CrazyGames domains. Always upload the zip from `npm run package` (built with `npm run build`) to CrazyGames, not the GitHub Pages build.
+
+## CrazyGames integration
+
+`index.html` loads `https://sdk.crazygames.com/crazygames-sdk-v3.js` in `<head>`, as the [docs](https://docs.crazygames.com/sdk/intro/) require. `src/platform.js` then:
+
+| SDK feature | What the game does |
+|---|---|
+| `await SDK.init()` | Called once at startup, with a 5 s timeout. If the script is missing, blocked or slow, the game continues standalone. |
+| `SDK.environment` | `crazygames` / `local` → SDK features on. `disabled` (other hosts) or no SDK → every call is skipped. |
+| `game.loadingStart/Stop` | Wrap startup loading. |
+| `game.gameplayStart` | Called when each level begins (countdown) and on resume. Required for Basic Launch. |
+| `game.gameplayStop` | Called on pause, level clear, game over and the main menu. It is not called on tab switches, because CrazyGames handles those. |
+| `game.happytime` | Called on a new best score and the first skin unlock of a session (used sparingly). |
+| `game.settings.muteAudio` + `addSettingsChangeListener` | Mutes all audio and overrides the in-game toggles. |
+| `user.systemInfo.device.type` | On CrazyGames, decides whether to show touch controls and lower graphics on phones. |
+| `data.getItem/setItem` | Stores the save game (one JSON key). Turn on the **Progress Save** option when submitting. |
+| `ad.requestAd('midgame')` | Off: `CONFIG.midgameAds = false`, because Basic Launch has no ads. For a Full Launch, set it to `true` and a midgame ad is requested between a game over and the next run. A finished, failed or timed-out ad never blocks the game. |
+
+You can test the SDK locally: `npm run preview` opens on localhost, where the SDK runs in `local` mode and logs every call to the console. Add `?muteAudio=true` to test platform muting.
+
+## Testing
+
+- `npm test` runs 15 simulation tests. They cover level validity, spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism and bot colours.
+- `npm run test:e2e` runs the production build in a real browser and checks:
+  - Menu, settings toggles, skins (locked and unlocked), and the tutorial on first play.
+  - Keyboard movement and dash, P to pause and resume, and that gameplay stays frozen while paused.
+  - About 14 seconds of real play with keyboard input.
+  - Level clear, then Next Level; game over, then Play Again; and quitting from the pause menu.
+  - Save data surviving a reload.
+  - The same flows with the SDK blocked.
+  - Touch joystick, DASH and pause buttons at 800×450.
+  - Portrait 450×800 and 1920×1080 layouts.
+  - `muteAudio`.
+  - No console errors anywhere.
+
+  Screenshots go to `test-results/`.
+- Physics runs at a fixed 120 Hz step, so the game plays the same at 60, 144 or 165 Hz.
+
+Test-only hooks (`window.__pushit.forceResult`, `jumpToLevel`, `invulnerable`) exist only when the URL contains `?test`. A normal page has just a read-only `snapshot()`.
+
+## Media for submission
+
+`npm run media` writes to `media/`:
+
+- `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png`. These are posed in-game scenes whose only text is the game title.
+- `preview-landscape-1920x1080.webm` and `preview-portrait-1080x1620.webm`. These are about 21 s of bot-only gameplay with no UI and no sound.
+
+Before uploading:
+- Trim the first second, which shows the page starting up, and cut each clip to 15–20 s.
+- If the portal needs MP4, convert with ffmpeg (the command is in the script header).
+
+## Customising
+
+- Difficulty and levels: `src/sim/levels.js`. Physics constants: `PHYS` in `src/sim/sim.js`.
+- Lives and ads: `src/config.js`.
+- New skins: add an entry to `src/skins.js`. Accessories are built in `src/render/blob.js`.
+
+See [docs/CRAZYGAMES_CHECKLIST.md](docs/CRAZYGAMES_CHECKLIST.md) for submission steps.
