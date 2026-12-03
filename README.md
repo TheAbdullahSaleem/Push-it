@@ -99,9 +99,9 @@ docs/                    controls guide and CrazyGames checklist
 
 ## Deploying to GitHub Pages
 
-`.github/workflows/deploy-pages.yml` runs on every push to `main`. It runs the unit tests, builds the standalone version (`npm run build:web`) and publishes `dist/` to GitHub Pages.
+`.github/workflows/deploy-pages.yml` runs on every push to `main`. It runs the unit tests, builds the standalone version (`npm run build:web`) and force-pushes `dist/` to the `gh-pages` branch. GitHub Pages serves that branch at https://theabdullahsaleem.github.io/Push-it/.
 
-One-time setup: on GitHub, open the repository's **Settings → Pages** and set **Source** to **GitHub Actions**.
+If Pages is ever switched off: in the repository's **Settings → Pages**, set the source to **Deploy from a branch**, then choose **gh-pages** and **/ (root)**.
 
 The standalone build leaves out the CrazyGames SDK on purpose, because the SDK locks the game to CrazyGames domains. Always upload the zip from `npm run package` (built with `npm run build`) to CrazyGames, not the GitHub Pages build.
 
