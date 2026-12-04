@@ -13,8 +13,19 @@ const DEFAULTS = {
   skin: 'coral',
   // level map: highest level that is open, and stars (0-3) won per level (index 0 = level 1)
   campaign: { unlocked: 1, stars: [] },
+  // coins, skins bought (or won), daily reward streak, daily missions, star chests opened
+  coins: 0,
+  owned: [],
+  daily: { last: '', streak: 0 },
+  missions: { day: '', list: [], bonusClaimed: false },
+  chests: 0,
   // last Party mode setup
   party: { players: 2, bots: 2, botSkill: 'normal', rounds: 3, arena: 'random' },
+  // online play: the player's name, the host's last room setup, and online results
+  name: '',
+  online: { bots: 1, botSkill: 'normal', rounds: 3, arena: 'random', wins: 0, matches: 0 },
+  // personal leaderboard: best Endless runs {score, level, kos, name, date}
+  leaderboard: [],
   settings: {
     difficulty: 'normal', // easy | normal | hard
     sfx: true,

@@ -104,6 +104,22 @@ async function boot() {
 
   game.toMenu();
 
+  // online invites: a ?room=CODE link (any website) or a CrazyGames invite
+  const invite = platform.inviteRoom();
+  if (invite && !flags.clean && !flags.cover) {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.toString());
+    } catch (_) {
+      /* ignore */
+    }
+    game.online.openAndJoin(invite);
+  } else if (platform.instantMultiplayer) {
+    game.online.openAndHost();
+  }
+  platform.onJoinRoom((room) => game.online.openAndJoin(room));
+
   if (flags.clean) document.body.classList.add('clean');
   if (flags.cover) stageCover(game, renderer);
 
@@ -146,6 +162,20 @@ async function boot() {
       c.unlocked = Math.max(c.unlocked, n);
       while (c.stars.length < n - 1) c.stars.push(1);
       game.startCampaignLevel(n);
+    };
+    // party rounds without sweepers or bumpers
+    window.__pushit.calmParty = (on = true) => {
+      game.testCalm = on;
+    };
+    window.__pushit.giveCoins = (n) => {
+      game.save.data.coins += n;
+      game.save.save();
+      game.ui.setCoins(game.save.data.coins);
+    };
+    // pretend the last daily reward was claimed on the given day ('YYYY-MM-DD')
+    window.__pushit.setDaily = (last, streak) => {
+      game.save.data.daily = { last, streak };
+      game.save.save();
     };
     // party: knock every player except winnerIndex out of the arena
     window.__pushit.partyWin = (winnerIndex) => {

@@ -1,10 +1,10 @@
 # Push It! 3D
 
-A 3D physics arena brawler for the browser. You are a bouncy blob on a floating arena. Shove every rival off the edge, dodge spinning sweepers and crumbling floors, and grab power-ups. Work through a 60-level map, see how far you get in Endless mode, or battle up to 3 friends on one device in Party mode.
+A 3D physics arena brawler for the browser. You are a bouncy blob on a floating arena. Shove every rival off the edge, dodge spinning sweepers and crumbling floors, and grab power-ups. Work through a 60-level map, see how far you get in Endless mode, battle up to 3 friends on one device in Party mode, or host an online room and play friends over the internet.
 
 - **Engine:** [three.js](https://threejs.org) (WebGL), bundled with [Vite](https://vitejs.dev).
 - **Assets:** none. All geometry, materials, effects, music and sound effects are generated in code. There are no image, model or audio files.
-- **Size:** about 0.69 MB uncompressed and 185 KB gzipped. The build is 3 files.
+- **Size:** about 0.83 MB uncompressed and 232 KB gzipped. The build is 4 files; the online module (PeerJS, 0.09 MB) loads only when a player opens Online.
 - **Platform:** made for the CrazyGames Basic Launch. It also runs on any static web host, with or without the CrazyGames SDK.
 - **Play online:** https://theabdullahsaleem.github.io/Push-it/ (GitHub Pages, standalone build).
 
@@ -39,7 +39,8 @@ Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.ht
 - **Modes:**
   - **Level map (PLAY):** 60 levels on a winding map, one coloured band per world. A level opens only after you beat the one before it. Each level gives 3 lives (4 on Easy) and 1–3 stars: 3 for losing no lives, 2 for losing one, 1 otherwise. Tap a level for its world, rivals and hazards, then Play. Running out of lives offers Try Again or the map. The header shows your total stars.
   - **Endless:** one run from level 1 that never ends. You keep your lives between levels and get one back after every 2nd level, up to 5. The run ends when you run out of lives; the best score is saved.
-  - **Party (local multiplayer):** 2–4 players on one device, with 0–4 optional CPU bots. Last player standing wins the round; the first to 3, 5 or 7 round wins takes the match. Choose bot skill and the arena (random or one world). Controls: P1 WASD + Space, P2 arrows + Enter, P3 and P4 gamepads. On touch screens two players share the screen, each with a joystick and DASH button on their half. Online play would need a game server, so Party mode is local only.
+  - **Party (local multiplayer):** 2–4 players on one device, with 0–4 optional CPU bots. Last player standing wins the round; the first to 3, 5 or 7 round wins takes the match. Choose bot skill and the arena (random or one world). Controls: P1 WASD + Space, P2 arrows + Enter, P3 and P4 gamepads. On touch screens two players share the screen, each with a joystick and DASH button on their half.
+  - **Online (player-hosted):** one player hosts a room and gets a 5-character code and an invite link. Up to 3 friends join from anywhere with the code or the link. Each player plays on their own device with the normal controls. The host picks the CPU bots, bot skill, rounds and arena, then starts. The rules are the same as Party mode. See [Online play](#online-play).
 - **Difficulty:** Easy / Normal / Hard in Settings. It changes bot skill, how hard you get knocked back, and how far you can lean over an edge before falling. You are slightly heavier than the bots on every setting.
 - **Dash-smash:** a short burst of speed that slams anything you hit. It is the main way to push rivals. It has a cooldown, shown by the DASH meter.
 - **Scoring:**
@@ -63,8 +64,13 @@ Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.ht
   - Levels 1–20 are hand-tuned. They introduce one mechanic at a time and explain each with a hint.
   - From level 21, levels are generated (40 more on the map, without end in Endless mode) and slowly get harder: more and smarter bots, and more hazards.
   - Every level starts with the blobs dropping in from the sky. A red glow warns you when you're standing on the edge.
-- **Skins:** 10 skins with procedural accessories (cap, leaf, bow, horns, crown, headband, halo, antenna). They unlock by best level, lifetime KOs, best score and runs played. Locked skins show their requirement and your progress.
-- **Saving:** level map progress (open levels and stars), best score, best level, total KOs, runs played, selected skin, Party setup and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
+- **Coins:** earned from knockouts (2 each), clearing levels (more for more stars, with a bonus for stars you never had before), Endless levels, Party matches, the daily reward, missions and star chests. Spend them on skins.
+- **Daily reward:** a 7-day calendar that greets returning players. Claim once a day; the streak grows on consecutive days and restarts if you miss one. Day 7 gives the exclusive **Golden** skin (coins once you own it).
+- **Daily missions:** 3 new missions every day (the same for everyone on a given date), such as "Knock out 10 rivals" or "Clear 2 levels without losing a life". Each pays coins, plus a bonus for finishing all three. Red dots on the menu show when a reward is waiting.
+- **Leaderboard (Ranks):** your top 10 Endless runs (score, level, KOs, date) and your records: best score, best Endless level, stars, total KOs and online wins. On CrazyGames, Endless scores are also sent to the CrazyGames leaderboard once it is set up (see below).
+- **Star chests:** every 15 stars on the level map opens a chest of 120 coins. The map shows the progress to the next chest.
+- **Skins:** 15 skins with procedural accessories (cap, leaf, bow, horns, crown, headband, halo, antenna). Ten unlock by milestones (best level, lifetime KOs, best score, runs played) or can be bought; four are sold for coins only; Golden is the day-7 reward. Result screens show how close you are to the next skin.
+- **Saving:** level map progress (open levels and stars), coins, owned skins, daily streak, missions, best score, best level, total KOs, runs played, selected skin, Party setup, online name and room setup, online wins, the leaderboard and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
 
 Full controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
@@ -90,10 +96,15 @@ src/input.js             control schemes: two keyboard sets, two gamepads, two t
 src/ui.js                DOM screens, level map, party setup and HUD
 src/platform.js          CrazyGames SDK v3 wrapper; every call guarded
 src/storage.js           save data (SDK data module or localStorage)
-src/skins.js             skin catalogue and unlock rules
+src/net.js               online transport (PeerJS / WebRTC, plus a local test transport), snapshots, names
+src/online.js            online rooms: host, join, lobby, input and snapshot sync
+src/skins.js             skin catalogue, prices and unlock rules
+src/progress.js          coins, daily reward, daily missions, star chests, leaderboard (unit-tested)
 src/config.js            switches (ads off for Basic Launch, lives)
 src/styles.css           UI styles, responsive from 800x450 to 1080p and portrait
 tests/sim.test.js        unit tests for physics, AI, levels and determinism
+tests/progress.test.js   unit tests for coins, daily reward, missions, chests, leaderboard
+tests/net.test.js        unit tests for room codes, names, snapshots and the joiner's mirror world
 tests/e2e.mjs            browser tests of the production build
 scripts/package-zip.mjs  zip + size/file-count/relative-path checks
 scripts/capture-media.mjs  cover images and preview videos
@@ -125,15 +136,34 @@ The standalone build leaves out the CrazyGames SDK on purpose, because the SDK l
 | `data.getItem/setItem` | Stores the save game (one JSON key). Turn on the **Progress Save** option when submitting. |
 | `ad.requestAd('midgame')` | Off: `CONFIG.midgameAds = false`, because Basic Launch has no ads. For a Full Launch, set it to `true` and a midgame ad is requested between a game over and the next run. A finished, failed or timed-out ad never blocks the game. |
 
+| `game.inviteLink`, `getInviteParam`, `updateRoom`, `leftRoom`, `addJoinRoomListener`, `isInstantMultiplayer` | Online rooms: invite links, joining from an invite, showing the room to friends (joinable only in the lobby), and hosting straight away for instant multiplayer. |
+| `user.getUser` | Online play uses the player's CrazyGames username, as CrazyGames multiplayer games must. Guests type a name. |
+| `user.submitScore` | Sends each Endless score to the CrazyGames leaderboard, encrypted with AES-GCM as the docs describe. Only works after you paste the leaderboard Encryption Key into `CONFIG.crazyLeaderboardKey` in `src/config.js`. CrazyGames enables leaderboards only for games it invites. |
+
 You can test the SDK locally: `npm run preview` opens on localhost, where the SDK runs in `local` mode and logs every call to the console. Add `?muteAudio=true` to test platform muting.
+
+## Online play
+
+Online play needs no game server and no account:
+
+- The host's game runs the match, with the same code as Party mode. Joiners send their stick and dash input 30 times a second and draw the host's world, sent 20 times a second.
+- Players connect directly to each other with WebRTC through [PeerJS](https://peerjs.com). PeerJS's free public server (0.peerjs.com) only introduces the players, using the room code. Its STUN/TURN servers help connections get through home routers. PeerJS is loaded only when a player opens a room, so it adds nothing to the first download.
+- It works the same on GitHub Pages, CrazyGames, or any static host. Invite links are `?room=CODE` links to the current page; on CrazyGames they come from the SDK.
+- Players' IP addresses are visible to the others in the room, as with any peer-to-peer game.
+- A few strict networks (some school or office firewalls) block WebRTC. Players there see a "could not reach" message.
+- If the host leaves, the room closes and everyone returns to the menu. A player who leaves mid-match just drops out of the round.
+- The host's tab must stay open and visible, because the match runs there.
+- For a bigger or more reliable launch, you can run your own PeerJS server (`peerjs-server`) and point `new Peer()` in `src/net.js` to it.
 
 ## Testing
 
-- `npm test` runs 22 simulation tests. They cover level validity (all 60 map levels), spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism, bot colours, difficulty, and Party mode (spawns, separate inputs, last-player-standing, draws, rounds always finishing).
+- `npm test` runs 35 tests: 22 for the simulation, 9 for the retention systems (daily streaks across month and year ends, the day-7 skin, mission picking/progress/claiming, star chests, buying skins, the leaderboard) and 4 for online play (room codes, name cleaning, snapshot size and round-trip, a joiner's world following the host's).
+  The 22 simulation tests cover level validity (all 60 map levels), spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism, bot colours, difficulty, and Party mode (spawns, separate inputs, last-player-standing, draws, rounds always finishing).
 - `npm run test:e2e` runs the production build in a real browser and checks:
   - Menu, settings toggles, skins (locked and unlocked), and the tutorial on first play.
   - The level map: stars, the next level unlocking, locked levels, the level popup, Try Again, and progress surviving a reload.
   - Endless mode, and a Party match: per-player keyboard controls, name tags, round wins, the match result and Rematch.
+  - Coins from play, the daily reward greeting and claim, a 7-day streak awarding the Golden skin, daily missions, and buying a skin.
   - Keyboard movement and dash, P to pause and resume, and that gameplay stays frozen while paused.
   - About 14 seconds of real play with keyboard input.
   - Level clear, then Next Level; game over, then Play Again; and quitting from the pause menu.
@@ -142,12 +172,15 @@ You can test the SDK locally: `npm run preview` opens on localhost, where the SD
   - Touch joystick, DASH and pause buttons at 800×450, and the 2-player touch Party.
   - Portrait 450×800 and 1920×1080 layouts.
   - `muteAudio`.
+  - Online rooms, with three tabs linked by a local test transport: hosting, joining by code and by invite link, leaving the lobby, the guest's movement and dash reaching the host, the pause menu not stopping the match, the result on both sides, Play Again, and the host leaving.
+  - The leaderboard screen.
   - No console errors anywhere.
+  - `E2E_ONLY=online npm run test:e2e` runs one scenario (`desktop`, `party`, `nosdk`, `mobile`, `mute` or `online`).
 
   Screenshots go to `test-results/`.
 - Physics runs at a fixed 120 Hz step, so the game plays the same at 60, 144 or 165 Hz.
 
-Test-only hooks (`window.__pushit.forceResult`, `jumpToLevel`, `playLevel`, `partyWin`, `invulnerable`) exist only when the URL contains `?test`. A normal page has just a read-only `snapshot()`.
+`?net=local` switches online play to the local test transport (tabs of one browser). Test-only hooks (`window.__pushit.forceResult`, `jumpToLevel`, `playLevel`, `partyWin`, `calmParty`, `giveCoins`, `setDaily`, `invulnerable`) exist only when the URL contains `?test`. A normal page has just a read-only `snapshot()`.
 
 ## Media for submission
 

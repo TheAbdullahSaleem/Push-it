@@ -7,7 +7,7 @@ Go to https://developer.crazygames.com, sign in, and choose **Submit a game**.
 
 | Folder / file | What it is | Where it goes in the form |
 |---|---|---|
-| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 3 files, 0.69 MB, with `index.html` at the zip root. | **Game files** (HTML5 upload) |
+| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 4 files, 0.83 MB, with `index.html` at the zip root. | **Game files** (HTML5 upload) |
 | `2-covers/cover-landscape-1920x1080.png` | Cover, 16:9 | **Landscape cover** |
 | `2-covers/cover-portrait-800x1200.png` | Cover, 2:3 | **Portrait cover** |
 | `2-covers/cover-square-800x800.png` | Cover, 1:1 | **Square cover** |
@@ -26,7 +26,7 @@ Notes on the media:
 
 **Launch type:** Basic Launch.
 
-**Progress Save:** **On.** The game saves through the SDK data module (level map stars, skins, settings, best score). It also works with this off.
+**Progress Save:** **On.** The game saves through the SDK data module (level map stars, coins, skins, daily streak, missions, settings, best score). It also works with this off.
 
 **Orientation:**
 - Desktop: landscape.
@@ -34,21 +34,26 @@ Notes on the media:
 
 **Mobile support:** Yes. The game has touch controls (joystick and DASH button), and 2-player Party mode works on one tablet or phone.
 
-**Multiplayer:** local (same-device) only. The game has no online multiplayer.
+**Multiplayer:** yes.
+- Online: player-hosted rooms for 2-4 players. One player hosts and gets a room code and invite link; friends join with either. It uses the CrazyGames invite/room API and shows CrazyGames usernames.
+- Players connect peer-to-peer (WebRTC). The free PeerJS server only matches players by room code, so there is no game server to run or pay for.
+- Local: Party mode, 2-4 players on one device.
 
 **Suggested category and tags** (pick what the form offers):
 - Category: Action. The 2 Player category also fits, because of Party mode.
-- Tags: 3D, Physics, Arena, Brawl, Push, Sumo, Local multiplayer, 2 Player, Casual, Levels, Bots.
+- Tags: 3D, Physics, Arena, Brawl, Push, Sumo, Multiplayer, Online, Local multiplayer, 2 Player, Casual, Levels, Bots.
 
 **Short description:**
-> Shove every rival off the floating arena! 60 levels, 3 stars each, plus Endless and 2-4 player Party mode.
+> Shove every rival off the floating arena! 60 levels, daily rewards, 15 skins, Endless, local Party and online play with friends.
 
 **Description:**
 > Bump, dash and shove your way to victory! In Push It! 3D you are a bouncy blob on a floating arena. Smash every rival off the edge to clear the level and earn up to 3 stars.
 >
-> Work through 60 levels on the level map across six worlds: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, chain knockouts for combo points, and unlock 10 fun skins.
+> Work through 60 levels on the level map across six worlds: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, and chain knockouts for combo points.
 >
-> Then see how far you get in Endless mode, or challenge up to 3 friends on one device in Party mode. Last blob standing wins!
+> Collect coins, claim your daily reward, finish daily missions and open star chests to unlock 15 skins, including the exclusive Golden blob!
+>
+> See how far you get in Endless mode and beat your best runs on the leaderboard. Challenge up to 3 friends on one device in Party mode, or host an online room and invite them with a code or link. Last blob standing wins!
 
 **Controls:**
 ```
@@ -57,6 +62,7 @@ Dash-smash: Space or Shift (touch: DASH button)
 Pause: P
 Gamepad: left stick to move, A to dash
 Party (2-4 players): P1 WASD + Space, P2 Arrows + Enter, P3/P4 gamepads
+Online (2-4 players): everyone plays on their own device with the controls above
 ```
 
 ## Before you press Submit: test in the CrazyGames preview / QA tool
@@ -68,20 +74,30 @@ After uploading the zip, open the preview and check these:
 3. Pause with P: `gameplayStop` is logged. Resume: `gameplayStart` is logged.
 4. Clear level 1: you get stars and level 2 opens on the map.
 5. Lose all lives on a level: the Try Again screen appears.
-6. Try Endless and Party mode from the menu.
-7. Mute with the platform's mute button: all game sound stops.
-8. Go fullscreen and back: the game resizes correctly.
-9. Reload: the map progress, skin and settings are kept.
-10. Mobile preview: the joystick and DASH button appear and work, in both orientations.
+6. Try Endless and Party mode, the Daily reward, Missions and Ranks from the menu, and buy a skin with coins.
+7. Online: choose Online, then Host a Room. Open the invite link in another browser or on a phone, join, and play a match.
+8. Mute with the platform's mute button: all game sound stops.
+9. Go fullscreen and back: the game resizes correctly.
+10. Reload: the map progress, skin and settings are kept.
+11. Mobile preview: the joystick and DASH button appear and work, in both orientations.
 
 ## Technical facts (in case the form asks)
 
 - Engine: three.js (WebGL), bundled with Vite. All art, music and sound are generated in code, with no third-party assets.
 - SDK: CrazyGames HTML5 SDK v3.
-  - Called: `init`, `loadingStart/Stop`, `gameplayStart/Stop`, `happytime`, `muteAudio` settings, the data module.
+  - Called: `init`, `loadingStart/Stop`, `gameplayStart/Stop`, `happytime`, `muteAudio` settings, the data module, `user.getUser`, and the room API (`inviteLink`, `getInviteParam`, `updateRoom`, `leftRoom`, `addJoinRoomListener`, `isInstantMultiplayer`). `user.submitScore` too, once a leaderboard key is set.
   - Ads: none. Basic Launch has no monetization, and midgame ads are switched off in the code.
-- Size: 0.69 MB initial download, which is eligible for the mobile homepage (20 MB limit).
-- No external links, no tracking or analytics, English only. Content fits PEGI 12 or lower: cartoon blobs bumping each other.
+- Size: 0.74 MB initial download (the 0.09 MB online module loads only when a player opens Online), which is eligible for the mobile homepage (20 MB limit).
+- No external links, no tracking or analytics, English only. Online rooms contact the PeerJS matchmaking server (0.peerjs.com) only when a player opens Online. Content fits PEGI 12 or lower: cartoon blobs bumping each other.
+
+## Leaderboard
+
+The game has its own leaderboard (Ranks on the menu): the player's top 10 Endless runs and their records.
+
+CrazyGames leaderboards are only for games CrazyGames invites. If you get invited:
+1. Copy the **Encryption Key** from the leaderboard settings in the developer portal.
+2. Paste it into `crazyLeaderboardKey` in `src/config.js`.
+3. Run `npm run release` and upload the new zip. Endless scores are then submitted automatically.
 
 ## After launch
 

@@ -52,6 +52,8 @@ async function launch() {
 
 function watchErrors(page) {
   const errors = [];
+  page.on('crash', () => errors.push('page crashed'));
+  page.on('close', () => console.log('      (page closed)'));
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -201,9 +203,9 @@ async function scenarioDesktop(browser) {
   check((await snap(page)).state === 'playing', 'P resumes');
 
   // actually play for a while
-  const dashes = await playFor(page, 14);
+  const dashes = await playFor(page, 20);
   s = await snap(page);
-  console.log(`      after 14s of play: state=${s.state} level=${s.level} score=${s.score} kos=${s.kos} lives=${s.lives} dashes=${dashes}`);
+  console.log(`      after 20s of play: state=${s.state} level=${s.level} score=${s.score} kos=${s.kos} lives=${s.lives} dashes=${dashes}`);
   check(dashes > 0, 'player engaged rivals with dashes');
   check(s.score > 0 || s.lives < 3 || s.state !== 'playing', 'real play changed the game (score/lives/result)');
   await page.screenshot({ path: path.join(outDir, 'desktop-gameplay.png') });
@@ -222,6 +224,8 @@ async function scenarioDesktop(browser) {
     await page.screenshot({ path: path.join(outDir, 'desktop-clear.png') });
     s = await snap(page);
     check(s.campaign.unlocked === 2 && s.campaign.stars[0] >= 1, `clearing level 1 opens level 2 (stars: ${s.campaign.stars[0]})`);
+    check(s.coins >= 20 && (await page.textContent('#clear-coins')).includes(`+${s.runCoins}`), `clearing a level earns coins (${s.coins})`);
+    check((await page.textContent('#clear-goal')).includes('coins'), 'clear screen shows the next skin to save for');
     check(await page.isVisible('#clear-stars') && (await page.locator('#clear-stars .star.on').count()) === s.campaign.stars[0], 'clear screen shows the stars won');
     const lvl = s.level;
     await page.keyboard.press('Enter');
@@ -290,6 +294,7 @@ async function scenarioDesktop(browser) {
   s = await snap(page);
   check(s.stats.gamesPlayed === playedBefore + 1, 'game over records the run');
   check(s.stats.bestScore >= s.score, `best score saved (${s.stats.bestScore})`);
+  check(s.score === 0 || s.leaderboard.includes(s.score), `the run is on the leaderboard (${s.leaderboard.join(', ')})`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(outDir, 'desktop-gameover.png') });
   await page.click('[data-action=again]', { force: true });
@@ -304,15 +309,80 @@ async function scenarioDesktop(browser) {
   check(true, 'quit from pause returns to menu');
   check((await snap(page)).stats.gamesPlayed === playedBefore + 2, 'quitting a run still counts it');
 
-  // persistence across reload
+  // leaderboard screen
+  await page.click('[data-action=leaderboard]');
+  s = await snap(page);
+  check(s.screen === 'leaderboard', 'leaderboard opens from the menu');
+  const lbRows = await page.locator('#lb-list .lb-row').count();
+  check(lbRows === s.leaderboard.length && (await page.locator('#lb-records .stat').count()) === 5, `leaderboard shows ${lbRows} runs and 5 records`);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(outDir, 'desktop-leaderboard.png') });
+  await page.click('#screen-leaderboard [data-action=back]');
+  await waitState(page, 'menu');
+
+  // persistence across reload (a returning player may first see the daily reward)
   await page.reload();
-  await waitState(page, 'menu', 30000);
+  await page.waitForFunction(() => window.__pushit && ['menu', 'daily'].includes(window.__pushit.snapshot().state), null, { timeout: 30000 });
   s = await snap(page);
   check(s.settings.music === false && s.skin === 'ocean', 'settings and skin persist after reload');
   check(s.stats.gamesPlayed === playedBefore + 2, 'stats persist after reload');
   check(s.campaign.unlocked === 2, 'level map progress persists after reload');
+
+  // returning player: the daily reward greets them
+  await waitState(page, 'daily', 5000).catch(() => {});
+  s = await snap(page);
+  check(s.state === 'daily' && (await page.isVisible('#daily-claim')), 'daily reward opens for a returning player');
+  await page.screenshot({ path: path.join(outDir, 'desktop-daily.png') });
+  const coinsBefore = s.coins;
+  await page.click('#daily-claim');
+  s = await snap(page);
+  check(s.coins === coinsBefore + 50 && s.daily.streak === 1, `claiming day 1 gives 50 coins (${coinsBefore} -> ${s.coins})`);
+  check(!(await page.isVisible('#daily-claim')), 'daily reward can only be claimed once a day');
+  await page.click('#daily-back');
+  await waitState(page, 'menu');
+  check(await page.isHidden('#daily-dot'), 'daily dot clears after claiming');
+
+  // daily missions
+  await page.click('[data-action=missions]');
+  await waitState(page, 'missions');
+  check((await page.locator('.mission').count()) === 3, 'three daily missions are listed');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(outDir, 'desktop-missions.png') });
+  await page.click('#screen-missions [data-action=back]');
+  await waitState(page, 'menu');
+
+  // buying a skin with coins
+  await page.evaluate(() => window.__pushit.giveCoins(500));
+  await page.click('[data-action=skins]');
+  await page.waitForTimeout(300);
+  await page.locator('.skin-card[aria-label^="Mint"]').click();
+  check(await page.isVisible('#skin-buy'), 'a coin skin shows a Buy button');
+  await page.click('#skin-buy');
+  s = await snap(page);
+  check(s.owned.includes('mint') && s.skin === 'mint' && s.coins === coinsBefore + 50 + 500 - 200, `buying Mint spends 200 coins and equips it (${s.coins})`);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, 'desktop-skins-shop.png') });
+  await page.click('#screen-skins [data-action=back]');
+
+  // a 6-day streak: tomorrow's (day 7) reward is the Golden skin
+  await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    window.__pushit.setDaily(key, 6);
+  });
+  await page.reload();
+  await waitState(page, 'daily', 30000);
+  await page.click('#daily-claim');
+  s = await snap(page);
+  check(s.owned.includes('golden') && s.daily.streak === 7, 'day 7 of a streak awards the Golden skin');
+  await page.screenshot({ path: path.join(outDir, 'desktop-daily-day7.png') });
+  await page.click('#daily-back');
+  await waitState(page, 'menu');
+
   await page.click('[data-action=play]', { force: true });
   check((await snap(page)).state === 'map', 'PLAY opens the level map after the first time');
+  check(await page.isVisible('#chest-bar'), 'map shows the star chest progress');
 
   check(errors.length === 0, `no errors in console (${errors.length})`);
   errors.forEach((e) => console.log(`      ${e}`));
@@ -335,6 +405,7 @@ async function scenarioParty(browser) {
   await page.click('[data-party-key=bots][data-party-value="0"]');
   await page.click('[data-action=party-arena]');
   await page.screenshot({ path: path.join(outDir, 'desktop-party-setup.png') });
+  await page.evaluate(() => window.__pushit.calmParty(true));
   await page.click('[data-action=party-start]');
   await waitState(page, 'countdown');
   let s = await snap(page);
@@ -345,34 +416,42 @@ async function scenarioParty(browser) {
   const [a0, b0] = s.party.players;
   await page.keyboard.down('KeyD');
   await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(250); // short, so nobody walks off the arena
   await page.keyboard.up('KeyD');
   await page.keyboard.up('ArrowLeft');
   s = await snap(page);
   const [a1, b1] = s.party.players;
   check(a1.x > a0.x + 0.8, `P1 moves with WASD (x ${a0.x.toFixed(1)} -> ${a1.x.toFixed(1)})`);
   check(b1.x < b0.x - 0.8, `P2 moves with the arrow keys (x ${b0.x.toFixed(1)} -> ${b1.x.toFixed(1)})`);
+  // dash back toward the middle (P2 moved left, so face it right first)
+  await page.keyboard.down('ArrowRight');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(60);
+  await page.keyboard.up('ArrowRight');
+  await page.waitForFunction(() => window.__pushit.snapshot().party.players[1].dashCd > 0, null, { timeout: 2000 }).catch(() => {});
   s = await snap(page);
   check(s.party.players[1].dashCd > 0 && s.party.players[0].dashCd === 0, 'Enter dashes for P2 only');
+  await page.keyboard.down('KeyA');
   await page.keyboard.press('Space');
-  await page.waitForTimeout(60);
-  check((await snap(page)).party.players[0].dashCd > 0, 'Space dashes for P1');
+  await page.keyboard.up('KeyA');
+  const p1Dashed = await page.waitForFunction(() => window.__pushit.snapshot().party.players[0].dashCd > 0, null, { timeout: 2000 }).then(() => true, () => false);
+  check(p1Dashed, 'Space dashes for P1');
   check((await page.locator('.plabel').count()) === 2, 'P1/P2 name tags float over the players');
   await page.screenshot({ path: path.join(outDir, 'desktop-party-play.png') });
-  for (let r = 1; r <= 3; r++) {
-    await waitState(page, 'playing', 12000);
+  // P1 wins every remaining round (a real fall above may already have decided round 1)
+  for (let r = 1; r <= 6 && (await snap(page)).state !== 'match'; r++) {
+    await page.waitForFunction(() => ['playing', 'match'].includes(window.__pushit.snapshot().state), null, { timeout: 12000 });
+    if ((await snap(page)).state === 'match') break;
     await page.evaluate(() => window.__pushit.partyWin(0));
     await waitState(page, 'roundEnd', 5000);
     if (r === 1) {
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(outDir, 'desktop-party-round.png') });
     }
+    await page.waitForFunction(() => ['countdown', 'playing', 'match'].includes(window.__pushit.snapshot().state), null, { timeout: 8000 });
   }
   await waitState(page, 'match', 8000);
   s = await snap(page);
-  check(s.party.wins[0] === 3 && s.party.wins[1] === 0, 'first to 3 round wins takes the match');
+  check(s.party.wins[0] === 3 && s.party.wins[1] < 3, `first to 3 round wins takes the match (${s.party.wins.join('-')})`);
   check((await page.textContent('#match-title')) === 'Player 1 wins!', 'match result names the winner');
   check(s.inGameplay === false || s.platform === 'none', 'gameplayStop at match end');
   await page.waitForTimeout(600);
@@ -463,6 +542,8 @@ async function scenarioMobile(browser) {
   await page.tap('[data-action=party]');
   await waitState(page, 'party');
   check(await page.locator('[data-party-key=players][data-party-value="3"]').isDisabled(), 'touch party is limited to 2 players');
+  await page.tap('[data-party-key=bots][data-party-value="0"]'); // no bots to shove P2 around
+  await page.evaluate(() => window.__pushit.calmParty(true));
   await page.screenshot({ path: path.join(outDir, 'mobile-party-setup.png') });
   await page.tap('[data-action=party-start]');
   await waitState(page, 'playing', 10000);
@@ -515,6 +596,133 @@ async function scenarioMobile(browser) {
   }
 }
 
+// Online: three tabs of one browser talk through the 'local' test transport
+// (?net=local). Players use the real PeerJS transport.
+async function scenarioOnline(browser) {
+  console.log('\n[7] Online rooms: host, join by code and by invite link, play, leave');
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 576 } });
+  const host = await ctx.newPage();
+  const errs = watchErrors(host);
+  await host.goto(`${BASE}?test=1&net=local`);
+  await waitState(host, 'menu', 30000);
+  await host.click('[data-action=online]');
+  check((await snap(host)).screen === 'online', 'Online screen opens');
+  await host.fill('#online-name', 'Hosty');
+  await host.keyboard.press('KeyP'); // typing must not pause or move anything
+  check((await host.inputValue('#online-name')) === 'Hostyp' && (await snap(host)).state === 'online', 'typing in the name field works');
+  await host.fill('#online-name', 'Hosty');
+  await host.click('#online-host');
+  await waitState(host, 'lobby', 10000);
+  let h = await snap(host);
+  const code = h.online.code;
+  check(h.online.role === 'host' && /^[A-Z0-9]{5}$/.test(code), `hosting room ${code}`);
+  const link = await host.inputValue('#lobby-link');
+  check(link.includes(code), `invite link contains the room code (${link})`);
+  check(await host.isDisabled('#lobby-start'), 'Start waits for a second player');
+
+  // join with the code
+  const guest = await ctx.newPage();
+  const gErrs = watchErrors(guest);
+  await guest.goto(`${BASE}?test=1&net=local`);
+  await waitState(guest, 'menu', 30000);
+  await guest.click('[data-action=online]');
+  await guest.fill('#online-name', 'Guesty');
+  await guest.fill('#online-code', code.toLowerCase());
+  await guest.keyboard.press('Enter');
+  await waitState(guest, 'lobby', 10000);
+  await host.waitForFunction(() => window.__pushit.snapshot().online.players.length === 2, null, { timeout: 5000 });
+  h = await snap(host);
+  let g = await snap(guest);
+  check(h.online.players.join() === 'Hosty,Guesty', `host sees both players (${h.online.players})`);
+  await guest.waitForFunction(() => window.__pushit.snapshot().online.players.length === 2, null, { timeout: 5000 }).catch(() => {});
+  g = await snap(guest);
+  check(g.online.role === 'client' && g.online.me === 1 && g.online.players.join() === 'Hosty,Guesty', 'guest sees the lobby as player 2');
+  check(!(await guest.isVisible('#lobby-start')) && !(await guest.isVisible('#lobby-settings')), 'only the host has Start and settings');
+
+  // a third player joins from the invite link, then leaves
+  const third = await ctx.newPage();
+  await third.goto(`${BASE}?test=1&net=local&room=${code}`);
+  await waitState(third, 'lobby', 30000);
+  await host.waitForFunction(() => window.__pushit.snapshot().online.players.length === 3, null, { timeout: 5000 }).catch(() => {});
+  check((await snap(host)).online.players.length === 3, 'invite link joins the room');
+  await host.screenshot({ path: path.join(outDir, 'online-lobby.png') });
+  await third.click('#screen-lobby [data-action=online-leave]');
+  await host.waitForFunction(() => window.__pushit.snapshot().online.players.length === 2, null, { timeout: 5000 }).catch(() => {});
+  check((await snap(host)).online.players.length === 2 && (await snap(third)).state === 'menu', 'leaving the lobby frees the slot');
+  await third.close();
+
+  // play: no bots, no hazards so the input checks are clean
+  await host.evaluate(() => window.__pushit.calmParty(true));
+  await host.click('[data-action=lobby-set][data-key=bots][data-value="0"]');
+  await host.click('[data-action=lobby-set][data-key=rounds][data-value="3"]');
+  await host.click('#lobby-start');
+  await waitState(host, 'countdown', 5000);
+  await waitState(guest, 'countdown', 5000);
+  g = await snap(guest);
+  check(g.mode === 'party' && g.party.players.length === 2, 'guest is in the match');
+  await waitState(host, 'playing', 8000);
+  await waitState(guest, 'playing', 8000);
+  const startX = (await snap(host)).party.players[1].x;
+  // player 2 starts on the right: walk toward the middle
+  await guest.keyboard.down('KeyA');
+  await host.waitForFunction((x) => Math.abs(window.__pushit.snapshot().party.players[1].x - x) > 0.5, startX, { timeout: 3000 }).catch(() => {});
+  await guest.keyboard.up('KeyA');
+  await host.waitForTimeout(300);
+  h = await snap(host);
+  g = await snap(guest);
+  check(Math.abs(h.party.players[1].x - startX) > 0.5, `guest input moves their blob on the host (x ${startX.toFixed(1)} -> ${h.party.players[1].x.toFixed(1)})`);
+  check(Math.abs(g.party.players[1].x - h.party.players[1].x) < 1, 'guest sees the same position as the host');
+  await guest.keyboard.down('KeyD'); // dash back the way it came, never off the edge
+  await guest.keyboard.press('Space');
+  await guest.keyboard.up('KeyD');
+  const dashed = await host.waitForFunction(() => window.__pushit.snapshot().party.players[1].dashCd > 0, null, { timeout: 2000 }).then(() => true, () => false);
+  check(dashed, 'guest dash reaches the host');
+
+  // the host's pause menu does not stop an online match
+  await host.keyboard.press('KeyP');
+  await waitState(host, 'paused', 3000).catch(() => {});
+  const t0 = await host.evaluate(() => window.__pushit.snapshot().party.players[0].x);
+  check((await snap(host)).screen === 'pause' && !(await host.isVisible('#pause-restart')), 'online pause menu has no Restart');
+  const xBefore = (await snap(host)).party.players[1].x;
+  await guest.keyboard.down('KeyA');
+  await host.waitForFunction((x) => Math.abs(window.__pushit.snapshot().party.players[1].x - x) > 0.3, xBefore, { timeout: 3000 }).catch(() => {});
+  await guest.keyboard.up('KeyA');
+  const h2 = await snap(host);
+  check(h2.state === 'paused' && Math.abs(h2.party.players[1].x - xBefore) > 0.3, 'the match keeps running behind the pause menu');
+  check(typeof t0 === 'number', 'host blob still readable');
+  await host.keyboard.press('KeyP');
+  await waitState(host, 'playing', 3000);
+
+  // the host wins three rounds
+  for (let i = 0; i < 100 && (await snap(host)).state !== 'match'; i++) {
+    const st = (await snap(host)).state;
+    if (st === 'playing') await host.evaluate(() => window.__pushit.partyWin(0));
+    await host.waitForTimeout(400);
+  }
+  check((await snap(host)).state === 'match', 'online match finishes on the host');
+  await waitState(guest, 'match', 8000).catch(() => {});
+  g = await snap(guest);
+  check(g.state === 'match' && g.party.wins.join() === '3,0', `guest sees the final score (${g.party.wins})`);
+  check((await guest.textContent('#match-title')) === 'Hosty wins!' && (await guest.isDisabled('#match-rematch')), 'guest result names the winner and waits for the host');
+  check((await host.textContent('#match-title')) === 'You win the match!', 'host sees their own win');
+  await guest.screenshot({ path: path.join(outDir, 'online-match.png') });
+
+  // play again, then the host leaves
+  await host.waitForTimeout(1600);
+  await host.click('#match-rematch');
+  await waitState(guest, 'countdown', 5000).catch(() => {});
+  g = await snap(guest);
+  check(g.state === 'countdown' && g.party.round === 1 && g.party.wins.join() === '0,0', 'Play Again starts a new match for everyone');
+  await waitState(host, 'playing', 8000);
+  await host.keyboard.press('KeyP');
+  await host.click('#pause-quit');
+  await waitState(guest, 'menu', 8000).catch(() => {});
+  check((await snap(guest)).state === 'menu', 'guest returns to the menu when the host leaves');
+  check(errs.length === 0 && gErrs.length === 0, `online: no errors (${errs.length + gErrs.length})`);
+  [...errs, ...gErrs].forEach((e) => console.log(`      ${e}`));
+  await ctx.close();
+}
+
 async function scenarioMute(browser) {
   console.log('\n[6] CrazyGames muteAudio setting (?muteAudio=true in local mode)');
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 576 } });
@@ -529,12 +737,11 @@ async function scenarioMute(browser) {
 
 const server = await preview({ root, preview: { port: PORT, strictPort: true }, logLevel: 'warn' });
 const browser = await launch();
+// E2E_ONLY=online (or desktop, party, nosdk, mobile, mute) runs one scenario
+const only = process.env.E2E_ONLY;
+const scenarios = { desktop: scenarioDesktop, party: scenarioParty, nosdk: scenarioNoSdk, mobile: scenarioMobile, mute: scenarioMute, online: scenarioOnline };
 try {
-  await scenarioDesktop(browser);
-  await scenarioParty(browser);
-  await scenarioNoSdk(browser);
-  await scenarioMobile(browser);
-  await scenarioMute(browser);
+  for (const [name, fn] of Object.entries(scenarios)) if (!only || only === name) await fn(browser);
 } catch (err) {
   failures++;
   console.error('\nUnexpected failure:', err);

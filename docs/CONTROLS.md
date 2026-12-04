@@ -24,6 +24,14 @@
 - On touch screens, Party mode is for 2 players: P1 uses the left half (drag to move, left DASH button) and P2 the right half (drag to move, cyan DASH button).
 - **P** or the pause button pauses the match for everyone.
 
+## Online
+
+Every player uses the normal one-player controls on their own device: keyboard, touch or gamepad.
+
+- **Host a Room** gives a 5-character code and an invite link (**Copy link**). Friends type the code and press **Join**, or open the link.
+- Only the host can change the room setup and press **Start Match**.
+- **P** or the pause button opens the menu, but the match keeps going for everyone. **Leave Match** quits.
+
 ## Menus
 
 | Action | Keyboard | Touch / Mouse | Gamepad |

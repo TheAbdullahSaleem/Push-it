@@ -2,6 +2,7 @@ import { Arena, TILE } from './arena.js';
 import { createRng } from './rng.js';
 import { createBrain, thinkBot } from './ai.js';
 import { SUDDEN_DEATH_AFTER, DIFFICULTY } from './levels.js';
+import { decodeFighter } from '../net.js';
 
 // All gameplay physics lives here, independent of rendering, so it can run in
 // tests and at a fixed timestep (identical behaviour at 60, 144 or 165 Hz).
@@ -88,6 +89,10 @@ export class Sim {
     this.party = this.mode === 'party';
     this.winner = null; // party round winner: playerIndex or 'draw'
     this.suddenDeathAfter = o.suddenDeathAfter ?? SUDDEN_DEATH_AFTER;
+    // online joiner: no physics, follows the host's snapshots (see applySnapshot)
+    this.mirror = !!o.mirror;
+    this.targets = null;
+    this.snapAge = 0;
     this.rng = createRng(o.seed ?? (Date.now() & 0xffffffff));
     this.arena = new Arena(this.level);
     this.time = 0; // time since play began (after countdown)
@@ -244,15 +249,96 @@ export class Sim {
    * @param {{x:number,z:number,dash:boolean}|Array} input one input (solo) or one per playerIndex (party)
    */
   step(dt, input) {
+    if (this.mirror) {
+      this.mirrorStep(dt);
+      return;
+    }
     if (this.frozen) {
       this.introTime += dt;
       for (const f of this.fighters) f.squash = Math.max(0, f.squash - dt * 3);
       return;
     }
     this.time += dt;
-    const L = this.level;
+    this.updateArena(dt);
+    this.updatePowerups(dt);
+    this.stepFighters(dt, input);
+  }
 
-    // arena shrink / sudden death
+  // ---------- online joiner ----------
+  /** Takes a snapshot from the host (see encodeSnapshot in net.js). */
+  applySnapshot(s) {
+    if (this.frozen && !s.fr) this.frozen = false;
+    if (!this.frozen) {
+      // follow the host's clock; jump if far off, otherwise ease in
+      const d = s.tm - this.time;
+      this.time = Math.abs(d) > 0.3 ? s.tm : this.time + d * 0.2;
+    }
+    this.targets = s.f.map(decodeFighter);
+    this.snapAge = 0;
+    this.targets.forEach((t, i) => {
+      const f = this.fighters[i];
+      if (!f) return;
+      const was = f.state;
+      f.state = t.state;
+      f.radius = t.radius;
+      f.ghost = t.ghost;
+      f.mega = t.mega;
+      f.turbo = t.turbo;
+      f.dashT = t.dashT;
+      f.squash = Math.max(f.squash, t.squash);
+      f.vx = t.vx;
+      f.vz = t.vz;
+      if (was !== t.state || Math.hypot(t.x - f.x, t.z - f.z) > 4) {
+        f.x = t.x;
+        f.z = t.z;
+        f.y = t.y;
+      }
+    });
+    if (this.sweeper) this.sweeper.angle = s.sw;
+    s.b.forEach((p, i) => {
+      const b = this.bumpers[i];
+      if (!b) return;
+      b.alive = p >= 0;
+      if (p > b.pulse) b.pulse = p;
+    });
+    const keep = new Map(this.powerups.map((p) => [p.id, p]));
+    this.powerups = s.p.map(([id, kind, x, z, age]) => {
+      const p = keep.get(id) || { id, kind, alive: true };
+      Object.assign(p, { x, z, age, alive: true });
+      return p;
+    });
+    for (const e of s.e) this.events.push(e);
+  }
+
+  mirrorStep(dt) {
+    for (const f of this.fighters) f.squash = Math.max(0, f.squash - dt * 3);
+    if (this.frozen) {
+      this.introTime += dt;
+      return;
+    }
+    this.time += dt;
+    this.updateArena(dt);
+    for (const p of this.powerups) p.age += dt;
+    if (!this.targets) return;
+    this.snapAge += dt;
+    const lead = Math.min(this.snapAge, 0.12); // short extrapolation between snapshots
+    const k = Math.min(1, dt * 18);
+    this.targets.forEach((t, i) => {
+      const f = this.fighters[i];
+      if (!f) return;
+      const tx = t.x + t.vx * lead;
+      const tz = t.z + t.vz * lead;
+      f.x += (tx - f.x) * k;
+      f.z += (tz - f.z) * k;
+      f.y += (t.y - f.y) * k;
+      if (f.state === 'falling') f.y = Math.min(f.y, t.y);
+      f.facing = lerpAngle(f.facing, t.facing, k);
+    });
+  }
+
+  // arena shrink / sudden death, crumbling tiles, sweeper and bumpers
+  updateArena(dt) {
+    const L = this.level;
     if (L.shrink && !this.arena.shrinking && this.time >= L.shrink.start) {
       this.arena.startShrink(this.time, L.shrink.speed, L.shrink.minR);
       this.emit('shrinkStart', {});
@@ -264,16 +350,14 @@ export class Sim {
     const tileChanges = this.arena.update(this.time, dt);
     if (tileChanges.warned) this.emit('tileWarn', { count: tileChanges.warned });
     if (tileChanges.dropped) this.emit('tileDrop', { count: tileChanges.dropped });
-
-    if (this.sweeper) this.sweeper.angle += this.sweeper.speed * dt;
+    if (this.sweeper && !this.mirror) this.sweeper.angle += this.sweeper.speed * dt;
     for (const b of this.bumpers) {
       b.pulse = Math.max(0, b.pulse - dt * 4);
       if (b.alive && !b.pivot && !this.arena.supported(b.x, b.z)) b.alive = false;
     }
+  }
 
-    this.updatePowerups(dt);
-
-    // controls
+  stepFighters(dt, input) {
     for (const f of this.fighters) {
       if (f.state !== 'alive') continue;
       let ix = 0;

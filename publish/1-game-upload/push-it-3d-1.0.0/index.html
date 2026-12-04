@@ -8,8 +8,8 @@
     <link rel="icon" href="data:," />
     <!-- CrazyGames HTML5 SDK v3. The game runs standalone if this fails to load. -->
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
-    <script type="module" crossorigin src="./assets/index-C57oH_Ed.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-YuEvEKCF.css">
+    <script type="module" crossorigin src="./assets/index-4St3qwox.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BTmE9P9v.css">
   </head>
   <body>
     <div id="app">
@@ -24,13 +24,22 @@
 
       <!-- Main menu -->
       <section id="screen-menu" class="screen">
+        <div class="menu-top">
+          <div class="menu-top-left">
+            <button class="btn btn-small btn-tool" data-action="daily"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="9" width="18" height="4" rx="1" fill="#ff4d8d"/><rect x="4.5" y="13" width="15" height="8" rx="1" fill="#ff6fa3"/><rect x="11" y="9" width="2" height="12" fill="#ffd23f"/><path d="M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zm0 0c1.5-3 5-4 5.5-2S15 9 12 9z" fill="#ffd23f"/></svg><span>Daily</span><b class="badge-dot" id="daily-dot" hidden></b></button>
+            <button class="btn btn-small btn-tool" data-action="missions"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" fill="#41d9ff"/><path d="M8 8.5l1.3 1.3L12 7.2M8 14.5l1.3 1.3 2.7-2.6" stroke="#1b1533" stroke-width="1.8" fill="none" stroke-linecap="round"/><rect x="13.5" y="8" width="4" height="1.8" rx=".9" fill="#1b1533"/><rect x="13.5" y="14" width="4" height="1.8" rx=".9" fill="#1b1533"/></svg><span>Missions</span><b class="badge-dot" id="missions-dot" hidden></b></button>
+            <button class="btn btn-small btn-tool" data-action="leaderboard"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0z" fill="#ffd23f"/><path d="M7 5H4v2a4 4 0 0 0 4 4M17 5h3v2a4 4 0 0 1-4 4" stroke="#ffd23f" stroke-width="1.8" fill="none"/><rect x="10.5" y="13" width="3" height="4" fill="#f5a623"/><rect x="7" y="17" width="10" height="3.5" rx="1" fill="#f5a623"/></svg><span>Ranks</span></button>
+          </div>
+          <div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div>
+        </div>
         <div class="menu-wrap">
           <div class="logo big"><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
           <p class="tagline">Shove every rival off the edge!</p>
           <div class="menu-buttons">
-            <button class="btn btn-primary btn-big" data-action="play" data-primary>PLAY</button>
+            <button class="btn btn-primary btn-big btn-play" data-action="play" data-primary>PLAY<small id="play-sub">Level 1</small></button>
             <div class="btn-row">
               <button class="btn btn-mode btn-party" data-action="party">Party <small>2-4 players</small></button>
+              <button class="btn btn-mode btn-online" data-action="online">Online <small>play with friends</small></button>
               <button class="btn btn-mode btn-endless" data-action="endless">Endless <small>how far can you go?</small></button>
             </div>
             <div class="btn-row">
@@ -52,7 +61,15 @@
         <div class="map-header">
           <button class="btn btn-small" data-action="back">&#9664; Menu</button>
           <div class="map-title">Levels</div>
-          <div class="map-stars" id="map-stars">&#9733; 0 / 180</div>
+          <div class="map-right">
+            <div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div>
+            <div class="map-stars" id="map-stars">&#9733; 0 / 180</div>
+          </div>
+        </div>
+        <div class="chest-bar" id="chest-bar">
+          <span class="chest-icon" aria-hidden="true"></span>
+          <div class="progress chest-progress"><div class="progress-fill" id="chest-fill"></div></div>
+          <span class="chest-text" id="chest-text">Star chest: 0 / 15 &#9733;</span>
         </div>
         <div class="map-scroll" id="map-scroll">
           <div class="map-path" id="map-path"></div>
@@ -93,16 +110,96 @@
         </div>
       </section>
 
+      <!-- Online: host or join -->
+      <section id="screen-online" class="screen">
+        <div class="panel party-panel online-panel">
+          <h2>Online</h2>
+          <p class="muted small">Play with up to 3 friends over the internet. One player hosts a room, the others join with its code or invite link.</p>
+          <label class="field"><span>Your name</span><input id="online-name" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
+          <button class="btn btn-primary" data-action="online-host" id="online-host">Host a Room</button>
+          <div class="or-line"><span>or join a friend</span></div>
+          <div class="join-row">
+            <input id="online-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code">
+            <button class="btn" data-action="online-join" id="online-join">Join</button>
+          </div>
+          <p class="online-status" id="online-status" role="status"></p>
+          <button class="btn" data-action="online-back">Back</button>
+        </div>
+      </section>
+
+      <!-- Online lobby -->
+      <section id="screen-lobby" class="screen">
+        <div class="panel party-panel lobby-panel">
+          <h2>Room <span class="room-code" id="lobby-code">-----</span></h2>
+          <p class="muted small">Friends join with this code, or send them the invite link.</p>
+          <div class="invite-row">
+            <input id="lobby-link" type="text" readonly aria-label="Invite link">
+            <button class="btn btn-small" data-action="lobby-copy">Copy link</button>
+          </div>
+          <div class="lobby-players" id="lobby-players"></div>
+          <div class="party-grid" id="lobby-settings">
+            <div class="setting"><span>CPU bots</span><div class="seg" data-online="bots"></div></div>
+            <div class="setting"><span>Bot skill</span><div class="seg" data-online="botSkill"></div></div>
+            <div class="setting"><span>First to</span><div class="seg" data-online="rounds"></div></div>
+            <div class="setting"><span>Arena</span><button class="cycle" data-action="lobby-arena" id="lobby-arena"></button></div>
+          </div>
+          <p class="muted small" id="lobby-summary" hidden></p>
+          <p class="lobby-note" id="lobby-note"></p>
+          <div class="btn-row">
+            <button class="btn" data-action="online-leave">Leave</button>
+            <button class="btn btn-primary" data-action="lobby-start" id="lobby-start" data-primary>Start Match</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Leaderboard -->
+      <section id="screen-leaderboard" class="screen dim">
+        <div class="panel lb-panel">
+          <h2>Leaderboard</h2>
+          <div class="lb-records" id="lb-records"></div>
+          <h3 class="lb-title">Top Endless runs</h3>
+          <ol class="lb-list" id="lb-list"></ol>
+          <p class="muted small" id="lb-note"></p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
+      <!-- Daily reward -->
+      <section id="screen-daily" class="screen dim">
+        <div class="panel daily-panel">
+          <h2>Daily Reward</h2>
+          <p class="muted daily-sub" id="daily-sub">Come back every day. Day 7 gives the exclusive Golden skin!</p>
+          <div class="daily-grid" id="daily-grid"></div>
+          <p class="bonus-note" id="daily-note"></p>
+          <div class="btn-row">
+            <button class="btn" data-action="back" id="daily-back">Back</button>
+            <button class="btn btn-primary" data-action="daily-claim" id="daily-claim" data-primary>Claim!</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Daily missions -->
+      <section id="screen-missions" class="screen dim">
+        <div class="panel missions-panel">
+          <h2>Daily Missions</h2>
+          <div class="mission-list" id="mission-list"></div>
+          <div class="mission-bonus" id="mission-bonus"></div>
+          <p class="muted small" id="missions-reset">New missions in 0h</p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
       <!-- Skins -->
       <section id="screen-skins" class="screen">
         <div class="skins-layout">
           <div class="skins-preview-space" aria-hidden="true"></div>
           <div class="panel skins-panel">
-            <h2>Skins</h2>
+            <div class="skins-head"><h2>Skins</h2><div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div></div>
             <div class="skin-info">
               <div class="skin-name" id="skin-name">Coral</div>
               <div class="skin-status" id="skin-status">Equipped</div>
               <div class="progress" id="skin-progress-wrap"><div class="progress-fill" id="skin-progress"></div></div>
+              <button class="btn btn-primary btn-small btn-buy" data-action="skin-buy" id="skin-buy" hidden>Buy <i class="coin"></i><span id="skin-price">0</span></button>
             </div>
             <div class="skin-grid" id="skin-grid"></div>
             <button class="btn btn-primary" data-action="back" data-primary>Back</button>
@@ -216,6 +313,7 @@
           <button class="btn" data-action="settings">Settings</button>
           <button class="btn" data-action="restart" id="pause-restart">Restart</button>
           <button class="btn" data-action="quit" id="pause-quit">Main Menu</button>
+          <p class="muted small" id="pause-online-note" hidden>Online match: the game keeps going while this menu is open.</p>
         </div>
       </section>
 
@@ -226,7 +324,9 @@
           <div class="stars big" id="clear-stars"></div>
           <div class="tally" id="clear-tally"></div>
           <div class="tally-total"><span>Score</span><span id="clear-score">0</span></div>
+          <div class="coin-gain" id="clear-coins"></div>
           <p class="bonus-note" id="clear-note"></p>
+          <p class="goal-note" id="clear-goal"></p>
           <button class="btn btn-primary" data-action="next" id="clear-next" data-primary>Next Level</button>
           <button class="btn" data-action="map" id="clear-map">Level Map</button>
         </div>
@@ -238,6 +338,8 @@
           <h2>Out of Lives!</h2>
           <p class="fail-level" id="fail-level">Level 1</p>
           <p class="muted" id="fail-tip">Tip: dash into rivals from the middle of the arena.</p>
+          <div class="coin-gain" id="fail-coins"></div>
+          <p class="goal-note" id="fail-goal"></p>
           <button class="btn btn-primary" data-action="retry" data-primary>Try Again</button>
           <button class="btn" data-action="map">Level Map</button>
         </div>
@@ -248,9 +350,10 @@
         <div class="panel small-panel">
           <h2 class="celebrate" id="match-title">Player 1 wins!</h2>
           <div class="match-table" id="match-table"></div>
-          <button class="btn btn-primary" data-action="rematch" data-primary>Rematch</button>
-          <button class="btn" data-action="party">Party Setup</button>
-          <button class="btn" data-action="menu">Main Menu</button>
+          <div class="coin-gain" id="match-coins"></div>
+          <button class="btn btn-primary" data-action="rematch" id="match-rematch" data-primary>Rematch</button>
+          <button class="btn" data-action="match-setup" id="match-setup">Party Setup</button>
+          <button class="btn" data-action="menu" id="match-menu">Main Menu</button>
         </div>
       </section>
 
@@ -265,7 +368,10 @@
             <div class="stat"><span class="stat-label">KOs</span><span class="stat-value" id="over-kos">0</span></div>
             <div class="stat"><span class="stat-label">Best</span><span class="stat-value" id="over-record">0</span></div>
           </div>
+          <p class="bonus-note" id="over-rank"></p>
           <p class="bonus-note" id="over-unlocks"></p>
+          <div class="coin-gain" id="over-coins"></div>
+          <p class="goal-note" id="over-goal"></p>
           <button class="btn btn-primary" data-action="again" data-primary>Play Again</button>
           <button class="btn" data-action="menu">Main Menu</button>
         </div>

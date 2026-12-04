@@ -3,6 +3,12 @@ import { getLevel, getPartyLevel, levelFeatures, THEMES, THEME_ORDER, DIFFICULTY
 import { SKINS, getSkin, isUnlocked, newlyUnlocked } from './skins.js';
 import { platform } from './platform.js';
 import { CONFIG, PLAYER_COLORS } from './config.js';
+import {
+  dayKey, timeToReset, addCoins, buySkin, DAILY_REWARDS, dailyStatus, claimDaily,
+  ensureMissions, trackMission, missionsClaimable, claimMission, claimMissionBonus, missionDef, MISSION_BONUS,
+  chestProgress, openChests, recordRun,
+} from './progress.js';
+import { Online } from './online.js';
 
 const STEP = 1 / 120; // fixed physics step: identical behaviour at any refresh rate
 const MAX_STEPS = 12;
@@ -20,9 +26,11 @@ const FAIL_TIPS = [
   'Tip: Easy difficulty gives you an extra life. Find it in Settings.',
 ];
 // states in which the menu background match keeps playing
-const MENU_STATES = ['menu', 'map', 'party', 'skins', 'howto', 'settings'];
+const MENU_STATES = ['menu', 'map', 'party', 'skins', 'howto', 'settings', 'daily', 'missions', 'online', 'lobby', 'leaderboard'];
 // states whose screen has a primary button for Enter / Space / gamepad A
-const CONFIRM_STATES = ['menu', 'map', 'party', 'skins', 'howto', 'settings', 'paused', 'clear', 'fail', 'over', 'match'];
+const CONFIRM_STATES = ['menu', 'map', 'party', 'skins', 'howto', 'settings', 'daily', 'missions', 'lobby', 'leaderboard', 'paused', 'clear', 'fail', 'over', 'match'];
+const KO_COINS = 2;
+const PARTY_COINS = 30;
 
 export class Game {
   constructor({ renderer, audio, input, ui, save, flags = {} }) {
@@ -50,6 +58,7 @@ export class Game {
     this.mapLevels = Array.from({ length: CAMPAIGN_LEVELS }, (_, i) => getLevel(i + 1));
 
     this.bindUi();
+    this.online = new Online(this);
     const padChange = () => {
       if (this.state === 'party') this.renderPartySetup();
     };
@@ -85,7 +94,15 @@ export class Game {
     ui.on('party-set', (btn) => this.setPartyOption(btn.dataset.partyKey, btn.dataset.partyValue));
     ui.on('party-arena', () => this.cyclePartyArena());
     ui.on('party-start', () => this.startParty());
-    ui.on('rematch', () => this.startParty());
+    ui.on('rematch', () => (this.match && this.match.online ? this.online.startMatch() : this.startParty()));
+    ui.on('match-setup', () => (this.match && this.match.online ? this.online.showLobby() : this.openParty()));
+    ui.on('leaderboard', () => this.openLeaderboard());
+    ui.on('daily', () => this.openDaily());
+    ui.on('daily-claim', () => this.claimDailyReward());
+    ui.on('missions', () => this.openMissions());
+    ui.on('mission-claim', (btn) => this.claimMissionAt(Number(btn.dataset.index)));
+    ui.on('mission-bonus', () => this.claimBonus());
+    ui.on('skin-buy', (btn) => this.buySkinAction(btn.dataset.skin));
     ui.bindSettings((key) => this.toggleSetting(key));
   }
 
@@ -126,7 +143,8 @@ export class Game {
 
   // ======================= menu / attract =======================
   // Leave gameplay and show a menu-type screen with the bot match behind it.
-  enterMenuWorld() {
+  enterMenuWorld(keepOnline = false) {
+    if (!keepOnline && this.online.active) this.online.leave();
     this.clearTimers();
     this.r.hideShowcase();
     this.run = null;
@@ -154,6 +172,158 @@ export class Game {
     this.returnTo = 'menu';
     this.ui.updateMenuStats(this.save.stats, this.totalStars());
     this.ui.show('menu');
+    this.refreshMeta();
+    // once per session, returning players are greeted by their daily reward
+    if (!this.dailyShown) {
+      this.dailyShown = true;
+      if (this.save.data.seenHowTo && dailyStatus(this.save.data, dayKey()).canClaim) this.openDaily();
+    }
+  }
+
+  // coins, notification dots and the PLAY button's level hint
+  refreshMeta() {
+    const data = this.save.data;
+    if (ensureMissions(data, dayKey())) this.save.save();
+    this.ui.setCoins(data.coins);
+    this.ui.setBadges(dailyStatus(data, dayKey()).canClaim, missionsClaimable(data));
+    this.ui.setPlaySub(`Level ${this.nextMapLevel()}`);
+  }
+
+  // ======================= leaderboard =======================
+  openLeaderboard() {
+    const data = this.save.data;
+    const stats = this.save.stats;
+    this.state = 'leaderboard';
+    this.returnTo = 'menu';
+    const records = [
+      ['Best score (all modes)', stats.bestScore.toLocaleString('en-US')],
+      ['Best Endless level', stats.bestLevel || '-'],
+      ['Stars', `${this.totalStars()} / ${CAMPAIGN_LEVELS * 3}`],
+      ['Total KOs', stats.totalKOs.toLocaleString('en-US')],
+      ['Online wins', `${data.online.wins} / ${data.online.matches}`],
+    ];
+    const note = platform.environment === 'crazygames' && CONFIG.crazyLeaderboardKey
+      ? 'Your best Endless scores also go to the CrazyGames leaderboard on the game page.'
+      : 'Your top 10 Endless runs on this device. Play Endless to get on the board!';
+    this.ui.renderLeaderboard(records, data.leaderboard, note);
+    this.ui.show('leaderboard');
+  }
+
+  // ======================= daily reward / missions / coins =======================
+  openDaily() {
+    this.state = 'daily';
+    this.returnTo = 'menu';
+    this.renderDaily();
+    this.ui.show('daily');
+  }
+
+  renderDaily(note = '', justWonSkin = false) {
+    const data = this.save.data;
+    this.ui.renderDaily(DAILY_REWARDS, dailyStatus(data, dayKey()), {
+      goldenOwned: data.owned.includes('golden') && !justWonSkin,
+      note,
+      reset: timeToReset(),
+    });
+  }
+
+  claimDailyReward() {
+    if (this.state !== 'daily') return;
+    const r = claimDaily(this.save.data, dayKey());
+    if (!r) return;
+    this.save.save();
+    this.audio.play('unlock');
+    this.ui.setCoins(this.save.data.coins, true);
+    const note = r.skin
+      ? `Day ${r.day}: you won the Golden skin and ${r.coins} coins! Equip it in Skins.`
+      : `Day ${r.day}: +${r.coins} coins! Come back tomorrow for more.`;
+    this.renderDaily(note, !!r.skin);
+    this.refreshMeta();
+    if (r.skin && !this.happyUsed) {
+      this.happyUsed = true;
+      platform.happytime();
+    }
+  }
+
+  openMissions() {
+    ensureMissions(this.save.data, dayKey());
+    this.state = 'missions';
+    this.returnTo = 'menu';
+    this.renderMissions();
+    this.ui.show('missions');
+  }
+
+  renderMissions() {
+    const ms = this.save.data.missions;
+    const rows = ms.list.map((m) => {
+      const def = missionDef(m.id);
+      return { text: def.text, target: def.target, reward: def.reward, progress: m.progress, claimed: m.claimed, done: m.progress >= def.target };
+    });
+    const all = ms.list.length > 0 && ms.list.every((m) => m.claimed);
+    this.ui.renderMissions(rows, { claimed: ms.bonusClaimed, ready: all && !ms.bonusClaimed, coins: MISSION_BONUS }, timeToReset());
+  }
+
+  claimMissionAt(i) {
+    const coins = claimMission(this.save.data, i);
+    if (coins) this.afterReward(coins);
+  }
+
+  claimBonus() {
+    const coins = claimMissionBonus(this.save.data);
+    if (coins) this.afterReward(coins);
+  }
+
+  afterReward(coins) {
+    this.save.save();
+    this.audio.play('unlock');
+    this.ui.setCoins(this.save.data.coins, true);
+    this.ui.toast(`+${coins} coins!`);
+    this.renderMissions();
+    this.refreshMeta();
+  }
+
+  // count progress for today's missions; completing one shows a toast
+  track(stat, amount = 1) {
+    const done = trackMission(this.save.data, stat, amount, dayKey());
+    if (done.length) {
+      this.save.save();
+      this.ui.toast(`Mission complete: ${done[0].text}! Claim it in Missions.`);
+      this.audio.play('life');
+    }
+  }
+
+  // give coins during play (counted for the result screen)
+  earn(n) {
+    const got = addCoins(this.save.data, n);
+    if (this.run) {
+      this.run.coins += got;
+      this.run.levelCoins += got;
+    }
+    return got;
+  }
+
+  // "next thing to save up for", shown on result screens
+  nextGoalText() {
+    const data = this.save.data;
+    const locked = SKINS.filter((s) => s.price && !isUnlocked(s, this.save.stats, data.owned)).sort((a, b) => a.price - b.price);
+    if (!locked.length) return '';
+    const s = locked[0];
+    if (data.coins >= s.price) return `You have enough coins for ${s.name}! Buy it in Skins.`;
+    return `${data.coins.toLocaleString('en-US')} / ${s.price} coins to buy the ${s.name} skin`;
+  }
+
+  buySkinAction(id) {
+    const data = this.save.data;
+    const skin = getSkin(id);
+    if (buySkin(data, id)) {
+      data.skin = id;
+      this.save.save();
+      this.audio.play('unlock');
+      this.ui.toast(`${skin.name} unlocked and equipped!`);
+      this.ui.setCoins(data.coins, true);
+      this.refreshSkins();
+    } else if (skin.price && data.coins < skin.price) {
+      this.ui.toast(`You need ${skin.price - data.coins} more coins. Win levels and finish missions!`);
+    }
   }
 
   startAttract() {
@@ -174,17 +344,19 @@ export class Game {
 
   refreshSkins() {
     const stats = this.save.stats;
+    const owned = this.save.data.owned;
     const preview = getSkin(this.previewSkin);
+    this.ui.setCoins(this.save.data.coins);
     this.ui.buildSkins(stats, this.save.data.skin, preview.id, (skin) => {
       this.audio.play('click');
       this.previewSkin = skin.id;
-      if (isUnlocked(skin, stats)) {
+      if (isUnlocked(skin, stats, owned)) {
         this.save.data.skin = skin.id;
         this.save.save();
       }
       this.refreshSkins();
-    });
-    this.r.setShowcase(preview, !isUnlocked(preview, stats));
+    }, owned, this.save.data.coins);
+    this.r.setShowcase(preview, !isUnlocked(preview, stats, owned));
   }
 
   // ======================= settings =======================
@@ -229,6 +401,7 @@ export class Game {
     this.save.reset();
     btn.textContent = 'Progress reset';
     this.ui.updateMenuStats(this.save.stats, this.totalStars());
+    this.refreshMeta();
     this.ui.toast('Progress has been reset');
   }
 
@@ -264,6 +437,8 @@ export class Game {
     this.freshUnlock = 0;
     this.ui.buildMap(this.mapLevels, c, fresh, (n) => this.pickMapLevel(n));
     this.ui.setMapHeader(this.totalStars(), CAMPAIGN_LEVELS * 3, this.nextMapLevel());
+    this.ui.setChest(chestProgress(this.totalStars(), this.save.data.chests));
+    this.ui.setCoins(this.save.data.coins);
     this.ui.hideLevelPop();
     this.ui.show('map');
     this.ui.scrollMapTo(fresh || this.nextMapLevel());
@@ -305,6 +480,8 @@ export class Game {
       combo: 0,
       comboT: 0,
       statsBefore: { ...this.save.stats },
+      coins: 0,
+      levelCoins: 0,
     };
   }
 
@@ -356,6 +533,8 @@ export class Game {
     const run = this.run;
     run.level = n;
     run.levelKOs = 0;
+    run.levelCoins = 0;
+    if (run.mode === 'endless') this.track('endlessLevel', n);
     run.combo = 0;
     run.comboT = 0;
     const level = getLevel(n);
@@ -455,11 +634,16 @@ export class Game {
 
   pause(fromVisibility = false) {
     if (this.state !== 'playing' && this.state !== 'countdown') return;
+    // an online match cannot stop for one player: the menu opens over the live game
+    const online = !!(this.match && this.match.online);
+    if (online && (fromVisibility || this.state !== 'playing')) return;
+    this.ui.setPauseOnline(online);
     this.pausedFrom = this.state;
     this.state = 'paused';
     this.returnTo = 'pause';
     this.input.reset();
-    if (this.match) this.ui.setPauseLabels('Restart Match', 'Quit Match');
+    if (online) this.ui.setPauseLabels('Restart Match', 'Leave Match');
+    else if (this.match) this.ui.setPauseLabels('Restart Match', 'Quit Match');
     else if (this.run && this.run.mode === 'campaign') this.ui.setPauseLabels('Restart Level', 'Level Map');
     else this.ui.setPauseLabels('Restart Run', 'Main Menu');
     this.ui.show('pause');
@@ -473,7 +657,7 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = this.pausedFrom || 'playing';
     this.ui.show(null);
-    this.ui.setTouch(this.touchMode, !!this.match);
+    this.ui.setTouch(this.touchMode, this.twoTouch());
     this.audio.duck(false);
     this.input.reset();
     this.acc = 0;
@@ -525,13 +709,29 @@ export class Game {
         note = 'Lose no lives for 3 stars.';
       }
       if (last) note = 'You beat every level! Try Endless mode next.';
+      // coins: a base reward, more per star, and a bonus for stars never won before
+      this.earn(10 + 10 * stars + 20 * Math.max(0, stars - prev));
+      this.track('stars', stars);
+      const chest = openChests(this.save.data, this.totalStars());
+      if (chest) {
+        this.earn(chest);
+        note = `${note ? `${note} ` : ''}Star chest opened: +${chest} coins!`;
+        this.later(() => this.audio.play('unlock'), 1900);
+      }
       this.commitRun(false);
-    } else if (run.level % CONFIG.extraLifeEvery === 0 && run.lives < CONFIG.maxLives) {
-      run.lives++;
-      note = '+1 extra life!';
-      this.later(() => this.audio.play('life'), 900);
+    } else {
+      this.earn(10 + 2 * run.level);
+      if (run.level % CONFIG.extraLifeEvery === 0 && run.lives < CONFIG.maxLives) {
+        run.lives++;
+        note = '+1 extra life!';
+        this.later(() => this.audio.play('life'), 900);
+      }
     }
+    this.track('levels');
+    if (sim.livesLostThisLevel === 0) this.track('flawless');
     this.save.save();
+    this.ui.setCoinGain('clear-coins', run.levelCoins);
+    this.ui.setGoal('clear-goal', this.nextGoalText());
     this.ui.hudScore(run.score, true);
     this.ui.hudLives(run.lives, CONFIG.maxLives);
     this.later(() => {
@@ -552,12 +752,22 @@ export class Game {
       this.state = 'fail';
       this.commitRun(false);
       const tip = FAIL_TIPS[Math.floor(Math.random() * FAIL_TIPS.length)];
+      this.ui.setCoinGain('fail-coins', run.levelCoins);
+      this.ui.setGoal('fail-goal', this.nextGoalText());
       this.later(() => this.ui.showFail(run.level, tip), 1200);
       return;
     }
     this.state = 'over';
     const { isBest, unlocks } = this.commitRun(true);
+    const rank = recordRun(this.save.data, {
+      score: run.score, level: run.level, kos: run.kos, name: this.save.data.name || 'You', date: dayKey(),
+    });
+    this.save.save();
+    platform.submitScore(run.score);
+    this.ui.setText('over-rank', rank ? `#${rank} on your leaderboard!` : '');
     if (isBest && run.score > 0) platform.happytime();
+    this.ui.setCoinGain('over-coins', run.coins);
+    this.ui.setGoal('over-goal', this.nextGoalText());
     this.later(() => {
       this.ui.showOver({
         score: run.score,
@@ -680,6 +890,43 @@ export class Game {
     this.renderPartySetup();
   }
 
+  // two-player touch layout: local Party only
+  twoTouch() {
+    return !!(this.match && !this.match.online);
+  }
+
+  // a party player's display name: P1..P4 locally, chosen names online
+  pname(i) {
+    const m = this.match;
+    return m && m.names ? m.names[i] : `P${i + 1}`;
+  }
+
+  // does this fighter belong to someone playing on this device?
+  isMine(f) {
+    if (!f || !f.human) return false;
+    const m = this.match;
+    return !(m && m.online) || f.playerIndex === m.online.me;
+  }
+
+  /** Sets up an online match (both host and joiners). */
+  startOnlineMatch({ cfg, names, skins, me }) {
+    const n = names.length;
+    this.run = null;
+    this.match = {
+      cfg: { bots: cfg.bots | 0, botSkill: cfg.botSkill || 'normal', rounds: cfg.rounds || 3, arena: cfg.arena || 'random', players: n },
+      round: 0,
+      wins: Array(n).fill(0),
+      kos: Array(n).fill(0),
+      schemes: null,
+      skins: skins.map((id) => getSkin(id)),
+      names,
+      online: { role: this.online.role, me },
+    };
+    this.save.stats.gamesPlayed += 1;
+    this.save.data.online.matches += 1;
+    this.save.save();
+  }
+
   // Player 1 wears their equipped skin; the others get clearly different colours.
   partySkins(n) {
     const out = [getSkin(this.save.data.skin)];
@@ -712,12 +959,14 @@ export class Game {
     this.startRound();
   }
 
-  startRound() {
+  // spec: the round number and seed sent by an online host
+  startRound(spec = null) {
     this.clearTimers();
     this.r.hideShowcase();
     const m = this.match;
-    m.round++;
-    const seed = (Math.random() * 1e9) | 0;
+    const on = m.online;
+    m.round = spec ? spec.round : m.round + 1;
+    const seed = spec ? spec.seed : (Math.random() * 1e9) | 0;
     const level = getPartyLevel({
       arena: m.cfg.arena,
       fighters: m.cfg.players + m.cfg.bots,
@@ -725,10 +974,16 @@ export class Game {
       botSkill: m.cfg.botSkill,
       seed,
     });
-    const humans = m.skins.map((skin, i) => ({ skin, name: `P${i + 1}` }));
+    if (this.testCalm) {
+      // test hook: no hazards, so input checks are not disturbed
+      level.sweeper = 0;
+      level.bumpers = 0;
+    }
+    const humans = m.skins.map((skin, i) => ({ skin, name: this.pname(i) }));
     this.sim = new Sim({
       level,
       party: { humans },
+      mirror: !!(on && on.role === 'client'),
       difficulty: DIFFICULTY.normal,
       seed,
       suddenDeathAfter: PARTY_SUDDEN_DEATH,
@@ -743,7 +998,7 @@ export class Game {
     this.ui.show(null);
     this.ui.setHudMode('party');
     this.ui.showHud(true);
-    this.ui.setTouch(this.touchMode, true);
+    this.ui.setTouch(this.touchMode, this.twoTouch());
     this.ui.setText('hud-level', `ROUND ${m.round}`);
     this.ui.setText('hud-world', `First to ${m.cfg.rounds} wins`);
     this.updatePartyHud();
@@ -759,29 +1014,38 @@ export class Game {
     this.ui.showBanner(`ROUND ${m.round}`, { sub: level.themeName });
     platform.gameplayStart();
     if (m.round === 1) this.later(() => this.ui.showHint('Last blob standing wins the round!', 4500), 700);
+    if (on && on.role === 'host') this.online.roundStarted(seed);
   }
 
   updatePartyHud() {
     const m = this.match;
-    this.ui.hudParty(m.wins.map((_, i) => `P${i + 1}`), m.wins, 0, false);
+    this.ui.hudParty(m.wins.map((_, i) => this.pname(i)), m.wins, 0, false);
   }
 
-  onRoundOver() {
+  // remote: the result sent by an online host
+  onRoundOver(remote = null) {
     const m = this.match;
     const sim = this.sim;
+    const on = m.online;
     this.state = 'roundEnd';
-    const w = sim.winner;
-    if (typeof w === 'number') {
-      m.wins[w]++;
+    const w = remote ? remote.winner : sim.winner;
+    if (remote) {
+      m.wins = [...remote.wins];
+      m.kos = [...remote.kos];
+    } else if (typeof w === 'number') m.wins[w]++;
+    if (typeof w === 'number' && sim.humans[w]) {
       const f = sim.humans[w];
       this.r.confetti(f.x, f.z);
       this.audio.play('levelClear');
-      this.ui.showBanner(`P${w + 1} WINS THE ROUND!`, { sub: `${m.wins[w]} / ${m.cfg.rounds}` });
+      const who = on && w === on.me ? 'YOU WIN' : `${this.pname(w).toUpperCase()} WINS`;
+      this.ui.showBanner(`${who} THE ROUND!`, { sub: `${m.wins[w]} / ${m.cfg.rounds}` });
     } else {
       this.audio.play('gameOver');
       this.ui.showBanner('DRAW!', { sub: 'Nobody scores' });
     }
     this.updatePartyHud();
+    if (on && on.role === 'client') return; // the host decides what comes next
+    if (on) this.online.roundOver(w);
     const best = Math.max(...m.wins);
     this.later(() => {
       if (best >= m.cfg.rounds) this.onMatchOver();
@@ -789,8 +1053,15 @@ export class Game {
     }, 2600);
   }
 
-  onMatchOver() {
+  onMatchOver(remote = null) {
     const m = this.match;
+    const on = m.online;
+    if (remote) {
+      m.wins = [...remote.wins];
+      m.kos = [...remote.kos];
+    }
+    if (on && on.role === 'host') this.online.matchOver();
+    this.clearTimers();
     this.state = 'match';
     platform.gameplayStop();
     this.ui.setTouch(false);
@@ -800,9 +1071,21 @@ export class Game {
     this.audio.play('unlock');
     const winner = m.wins.indexOf(Math.max(...m.wins));
     const rows = m.wins
-      .map((wins, i) => ({ label: `P${i + 1}`, color: `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`, wins, kos: m.kos[i], winner: i === winner }))
+      .map((wins, i) => ({ label: this.pname(i), color: `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`, wins, kos: m.kos[i], winner: i === winner }))
       .sort((a, b) => b.wins - a.wins || b.kos - a.kos);
-    this.ui.showMatch(`Player ${winner + 1} wins!`, rows);
+    const coins = addCoins(this.save.data, PARTY_COINS);
+    this.save.save();
+    this.ui.setCoinGain('match-coins', coins, 'Party reward');
+    this.ui.setCoins(this.save.data.coins);
+    if (on) {
+      if (winner === on.me) this.save.data.online.wins += 1;
+      this.save.save();
+      this.ui.setMatchButtons({ rematch: on.role === 'host' ? 'Play Again' : 'Waiting for host...', canRematch: on.role === 'host', setup: 'Back to Lobby', menu: 'Leave Room' });
+      this.ui.showMatch(winner === on.me ? 'You win the match!' : `${this.pname(winner)} wins!`, rows);
+    } else {
+      this.ui.setMatchButtons({ rematch: 'Rematch', canRematch: true, setup: 'Party Setup', menu: 'Main Menu' });
+      this.ui.showMatch(`Player ${winner + 1} wins!`, rows);
+    }
   }
 
   // ======================= frame =======================
@@ -818,7 +1101,9 @@ export class Game {
 
     if (this.state !== 'playing') this.ui.setDanger(false);
 
-    if (MENU_STATES.includes(this.state)) {
+    if (this.state === 'paused' && this.match && this.match.online) {
+      this.stepPlaying(dt); // online: the match goes on behind the menu
+    } else if (MENU_STATES.includes(this.state)) {
       this.stepAttract(dt);
     } else if (this.state === 'countdown') {
       this.stepCountdown(dt);
@@ -828,6 +1113,7 @@ export class Game {
       // let the world keep moving behind the result screens (bots celebrate)
       this.stepSim(this.sim, dt, null, false);
     }
+    this.online.tick(dt);
     if (this.r.sim) this.r.update(dt);
     this.updatePartyLabels();
     this.r.render(dt);
@@ -836,7 +1122,7 @@ export class Game {
 
   updatePartyLabels() {
     const sim = this.sim;
-    if (!sim || !sim.party || !['countdown', 'playing', 'roundEnd'].includes(this.state)) {
+    if (!sim || !sim.party || !['countdown', 'playing', 'roundEnd', 'paused'].includes(this.state)) {
       this.ui.partyLabels(null);
       return;
     }
@@ -844,7 +1130,7 @@ export class Game {
       sim.humans.map((f) => {
         const p = this.r.worldToScreen(f.x, f.y + f.radius * 2 + 0.9, f.z);
         const landed = !sim.frozen || introDrop(sim.introTime, f.id).landed;
-        return { text: `P${f.playerIndex + 1}`, color: PLAYER_COLORS[f.playerIndex], x: p.x, y: p.y, visible: f.state === 'alive' && landed };
+        return { text: this.pname(f.playerIndex), color: PLAYER_COLORS[f.playerIndex], x: p.x, y: p.y, visible: f.state === 'alive' && landed };
       }),
     );
   }
@@ -884,6 +1170,7 @@ export class Game {
   }
 
   readInput() {
+    if (this.match && this.match.online) return this.online.readInput();
     if (this.match) {
       return this.match.schemes.map((s) => ({ ...this.input.getMoveFor(s), dash: this.input.consumeDashFor(s) }));
     }
@@ -948,6 +1235,7 @@ export class Game {
   processEvents(sim, live) {
     const events = sim.drainEvents();
     if (!events.length) return;
+    if (sim === this.sim && this.match && this.match.online) this.online.collect(events);
     const isHuman = (id) => !!(sim.fighters[id] && sim.fighters[id].human);
     const audible = live || ['clear', 'over', 'fail', 'roundEnd', 'match'].includes(this.state);
     const menuAudio = !live && !audible; // menu background: keep it quiet
@@ -966,7 +1254,10 @@ export class Game {
           if (isHuman(e.att) || isHuman(e.vic)) this.r.addShake(sim.party ? 0.35 : 0.6);
           break;
         case 'dash':
-          if (isHuman(e.id)) this.audio.play('dash');
+          if (isHuman(e.id)) {
+            this.audio.play('dash');
+            if (live && this.isMine(sim.fighters[e.id])) this.track('dashes');
+          }
           break;
         case 'bump':
           this.audio.play('bumper');
@@ -980,11 +1271,12 @@ export class Game {
             this.audio.play('shock');
             this.r.addShake(0.8);
           } else this.audio.play('powerup');
+          if (live && this.isMine(sim.fighters[e.id])) this.track('powerups');
           if (isHuman(e.id) && live) {
             const names = { mega: 'MEGA!', turbo: 'TURBO!', shock: 'SHOCKWAVE!' };
             if (sim.party) {
               const scr = this.r.worldToScreen(e.x, 2.5, e.z);
-              this.ui.popup(scr.x, scr.y, `P${sim.fighters[e.id].playerIndex + 1} ${names[e.kind]}`);
+              this.ui.popup(scr.x, scr.y, `${this.pname(sim.fighters[e.id].playerIndex)} ${names[e.kind]}`);
             } else this.ui.showBanner(names[e.kind], { small: true });
           }
           break;
@@ -1041,6 +1333,9 @@ export class Game {
       run.score += pts;
       run.kos++;
       run.levelKOs++;
+      this.earn(KO_COINS);
+      this.track('kos');
+      if (run.combo === 2) this.track('combo');
       this.save.stats.totalKOs++;
       this.ui.hudScore(run.score, true);
       const label = COMBO_NAMES[Math.min(run.combo, COMBO_NAMES.length - 1)];
@@ -1058,6 +1353,7 @@ export class Game {
       run.score += 25;
       this.ui.hudScore(run.score, true);
       this.ui.popup(scr.x, scr.y, 'RING OUT +25', 'minor');
+      this.track('ringouts');
     }
   }
 
@@ -1068,13 +1364,15 @@ export class Game {
     const by = e.by >= 0 ? sim.fighters[e.by] : null;
     if (by && by.human) {
       m.kos[by.playerIndex]++;
+      if (this.isMine(by)) this.track('kos');
       this.audio.play('ko');
-      this.ui.popup(scr.x, scr.y, `P${by.playerIndex + 1} KO!`);
+      this.ui.popup(scr.x, scr.y, `${this.pname(by.playerIndex)} KO!`);
     }
     if (f.human) {
       this.audio.play('playerFall');
       this.r.addShake(0.4);
-      this.ui.showBanner(`P${f.playerIndex + 1} IS OUT!`, { small: true });
+      const mine = m.online && f.playerIndex === m.online.me;
+      this.ui.showBanner(mine ? 'YOU ARE OUT!' : `${this.pname(f.playerIndex).toUpperCase()} IS OUT!`, { small: true });
     } else {
       this.audio.play('fall');
     }
@@ -1129,6 +1427,12 @@ export class Game {
       bots: sim ? sim.fighters.filter((f) => !f.human).map((f) => ({ x: f.x, z: f.z, state: f.state })) : [],
       arena: sim ? { cx: sim.arena.centerX, cz: sim.arena.centerZ, r: sim.arena.radius } : null,
       campaign: { unlocked: this.campaign.unlocked, stars: [...this.campaign.stars], total: this.totalStars() },
+      coins: this.save.data.coins,
+      owned: [...this.save.data.owned],
+      daily: { ...this.save.data.daily },
+      missions: this.save.data.missions.list.map((m) => ({ ...m })),
+      chests: this.save.data.chests,
+      runCoins: this.run ? this.run.coins : 0,
       party: m
         ? {
           round: m.round,
@@ -1145,6 +1449,8 @@ export class Game {
       settings: { ...this.save.settings },
       stats: { ...this.save.stats },
       quality: this.r.quality,
+      online: this.online.snapshot(),
+      leaderboard: this.save.data.leaderboard.map((r) => r.score),
       platform: platform.environment,
       inGameplay: platform.inGameplay,
     };

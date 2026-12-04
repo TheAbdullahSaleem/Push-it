@@ -12,3 +12,8 @@ export const CONFIG = {
 
 // Marker colours for the four Party mode players (rings, name tags, scoreboard).
 export const PLAYER_COLORS = [0xffd23f, 0x3fe0ff, 0xff5fb4, 0x9dff4f];
+
+// CrazyGames leaderboard (only available for invited games): paste the
+// Encryption Key from the Developer Portal (Leaderboard settings) here to submit
+// Endless scores. Empty = disabled. The leaderboard is shown on the game page.
+CONFIG.crazyLeaderboardKey = '';

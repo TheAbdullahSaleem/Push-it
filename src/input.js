@@ -46,6 +46,8 @@ export class Input {
   }
 
   onKey(e, isDown) {
+    // typing a name or room code is not playing
+    if (isDown && e.target && e.target.closest && e.target.closest('input, textarea')) return;
     const code = e.code;
     // keep the page from scrolling inside the game iframe
     if (BLOCK_DEFAULT.has(code)) e.preventDefault();

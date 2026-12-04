@@ -27,7 +27,12 @@ export class UI {
       howto: $('screen-howto'),
       settings: $('screen-settings'),
       map: $('screen-map'),
+      daily: $('screen-daily'),
+      missions: $('screen-missions'),
       party: $('screen-party'),
+      online: $('screen-online'),
+      lobby: $('screen-lobby'),
+      leaderboard: $('screen-leaderboard'),
       fail: $('screen-fail'),
       match: $('screen-match'),
       pause: $('screen-pause'),
@@ -107,6 +112,95 @@ export class UI {
     $('menu-best').textContent = stats.bestScore.toLocaleString('en-US');
     $('menu-stars').textContent = String(stars);
     $('menu-kos').textContent = stats.totalKOs.toLocaleString('en-US');
+  }
+
+  // ---------------- coins, daily reward, missions ----------------
+  setCoins(n, bump = false) {
+    document.querySelectorAll('[data-coins]').forEach((el) => {
+      el.textContent = n.toLocaleString('en-US');
+      if (bump) {
+        const pill = el.closest('.coin-pill');
+        pill.classList.remove('bump');
+        void pill.offsetWidth;
+        pill.classList.add('bump');
+      }
+    });
+  }
+
+  setBadges(daily, missions) {
+    $('daily-dot').hidden = !daily;
+    $('missions-dot').hidden = !missions;
+  }
+
+  setPlaySub(text) {
+    $('play-sub').textContent = text;
+  }
+
+  // coins earned shown on a result screen (id of a .coin-gain element)
+  setCoinGain(id, n, label = 'Coins earned') {
+    const el = $(id);
+    el.hidden = !(n > 0);
+    el.innerHTML = n > 0 ? `${label} <i class="coin"></i> <b>+${n.toLocaleString('en-US')}</b>` : '';
+  }
+
+  setGoal(id, text) {
+    $(id).textContent = text || '';
+  }
+
+  setChest({ have, next }) {
+    const from = next - 15;
+    $('chest-fill').style.width = `${Math.round(Math.max(0, Math.min(1, (have - from) / 15)) * 100)}%`;
+    $('chest-text').innerHTML = `Star chest: ${have} / ${next} &#9733;`;
+  }
+
+  renderDaily(rewards, status, { goldenOwned, note, reset }) {
+    const grid = $('daily-grid');
+    grid.innerHTML = '';
+    rewards.forEach((r, i) => {
+      const tile = document.createElement('div');
+      tile.className = 'daily-tile';
+      if (r.skin) tile.classList.add('big');
+      const claimedToday = !status.canClaim && i === status.index;
+      if (i < status.index || claimedToday) tile.classList.add('claimed');
+      else if (i === status.index && status.canClaim) tile.classList.add('today');
+      const skinPrize = r.skin && !goldenOwned;
+      const prize = skinPrize
+        ? '<span class="daily-skin"></span><b>Golden skin</b>'
+        : `<i class="coin big"></i><b>${(r.skin ? r.altCoins : r.coins).toLocaleString('en-US')}</b>`;
+      tile.innerHTML = `<span class="daily-day">Day ${i + 1}</span>${prize}${r.skin && skinPrize ? `<small>+${r.coins} coins</small>` : ''}<span class="daily-check">&#10003;</span>`;
+      grid.appendChild(tile);
+    });
+    const claim = $('daily-claim');
+    claim.hidden = !status.canClaim;
+    claim.toggleAttribute('data-primary', status.canClaim);
+    $('daily-back').toggleAttribute('data-primary', !status.canClaim);
+    $('daily-back').classList.toggle('btn-primary', !status.canClaim);
+    $('daily-note').textContent = note || (status.canClaim ? '' : `Next reward in ${reset}`);
+    $('daily-sub').textContent = status.streak > 0 || !status.canClaim
+      ? `Streak: ${status.canClaim ? status.streak : status.streak} day${status.streak === 1 ? '' : 's'}. Miss a day and it starts again!`
+      : 'Come back every day. Day 7 gives the exclusive Golden skin!';
+  }
+
+  renderMissions(rows, bonus, reset) {
+    const list = $('mission-list');
+    list.innerHTML = '';
+    rows.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = `mission${r.claimed ? ' claimed' : r.done ? ' done' : ''}`;
+      const pct = Math.round((r.progress / r.target) * 100);
+      let action;
+      if (r.claimed) action = '<span class="mission-state">&#10003;</span>';
+      else if (r.done) action = `<button class="btn btn-primary btn-small" data-action="mission-claim" data-index="${i}">Claim <i class="coin"></i>${r.reward}</button>`;
+      else action = `<span class="mission-reward"><i class="coin"></i>${r.reward}</span>`;
+      row.innerHTML = `<div class="mission-main"><div class="mission-text"></div><div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div><div class="mission-count">${r.progress} / ${r.target}</div></div>${action}`;
+      row.querySelector('.mission-text').textContent = r.text;
+      list.appendChild(row);
+    });
+    const b = $('mission-bonus');
+    if (bonus.claimed) b.innerHTML = '<span>All missions done today!</span><span class="mission-state">&#10003;</span>';
+    else if (bonus.ready) b.innerHTML = `<span>Bonus for finishing all 3</span><button class="btn btn-primary btn-small" data-action="mission-bonus">Claim <i class="coin"></i>${bonus.coins}</button>`;
+    else b.innerHTML = `<span>Finish all 3 for a bonus</span><span class="mission-reward"><i class="coin"></i>${bonus.coins}</span>`;
+    $('missions-reset').textContent = `New missions in ${reset}`;
   }
 
   // ---------------- level map ----------------
@@ -283,7 +377,11 @@ export class UI {
       const c = document.createElement('div');
       c.className = 'score-chip';
       c.style.setProperty('--pc', color);
-      c.innerHTML = `<b>${label}</b><span>${n}</span>`;
+      const b = document.createElement('b');
+      b.textContent = label;
+      const s = document.createElement('span');
+      s.textContent = String(n);
+      c.append(b, s);
       el.appendChild(c);
     };
     names.forEach((nm, i) => add(nm, hex(PLAYER_COLORS[i]), wins[i]));
@@ -312,17 +410,132 @@ export class UI {
     });
   }
 
+  // online: the match cannot be restarted from the pause menu
+  setPauseOnline(on) {
+    $('pause-restart').hidden = on;
+    $('pause-online-note').hidden = !on;
+  }
+
+  setMatchButtons({ rematch, canRematch, setup, menu }) {
+    const r = $('match-rematch');
+    r.textContent = rematch;
+    r.disabled = !canRematch;
+    $('match-setup').textContent = setup;
+    $('match-menu').textContent = menu;
+  }
+
+  // ---------------- online lobby ----------------
+  renderLobby(v) {
+    $('lobby-code').textContent = v.code || '-----';
+    $('lobby-link').value = v.link || '';
+    const list = $('lobby-players');
+    list.innerHTML = '';
+    for (let i = 0; i < v.max; i++) {
+      const p = v.players[i];
+      const row = document.createElement('div');
+      row.className = `lobby-slot${p ? '' : ' empty'}${p && p.you ? ' you' : ''}`;
+      const tag = document.createElement('span');
+      tag.className = 'ptag';
+      tag.style.background = hex(PLAYER_COLORS[i]);
+      tag.textContent = `P${i + 1}`;
+      const dot = document.createElement('i');
+      dot.className = 'skin-dot';
+      if (p) dot.style.background = hex(p.color);
+      const name = document.createElement('span');
+      name.className = 'lobby-name';
+      name.textContent = p ? p.name : 'Waiting for a player...';
+      row.append(tag, dot, name);
+      if (p && (p.host || p.you)) {
+        const badge = document.createElement('small');
+        badge.className = 'lobby-badge';
+        badge.textContent = [p.host ? 'Host' : '', p.you ? 'You' : ''].filter(Boolean).join(' · ');
+        row.appendChild(badge);
+      }
+      list.appendChild(row);
+    }
+    $('lobby-settings').hidden = !v.host;
+    $('lobby-summary').hidden = v.host;
+    $('lobby-summary').textContent = v.summary;
+    if (v.host) {
+      for (const seg of document.querySelectorAll('[data-online]')) {
+        const key = seg.dataset.online;
+        seg.innerHTML = '';
+        for (const [value, label] of v.opts[key]) {
+          const b = document.createElement('button');
+          b.className = 'seg-btn';
+          b.textContent = label;
+          b.dataset.action = 'lobby-set';
+          b.dataset.key = key;
+          b.dataset.value = String(value);
+          const on = String(v.cfg[key]) === String(value);
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+          seg.appendChild(b);
+        }
+      }
+      $('lobby-arena').textContent = v.arena;
+    }
+    $('lobby-note').textContent = v.note;
+    const start = $('lobby-start');
+    start.hidden = !v.host;
+    start.disabled = !v.canStart;
+  }
+
+  // ---------------- leaderboard ----------------
+  renderLeaderboard(records, rows, note) {
+    const rec = $('lb-records');
+    rec.innerHTML = '';
+    for (const [label, value] of records) {
+      const d = document.createElement('div');
+      d.className = 'stat';
+      const l = document.createElement('span');
+      l.className = 'stat-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'stat-value';
+      v.textContent = String(value);
+      d.append(l, v);
+      rec.appendChild(d);
+    }
+    const list = $('lb-list');
+    list.innerHTML = '';
+    if (!rows.length) {
+      const li = document.createElement('li');
+      li.className = 'lb-empty';
+      li.textContent = 'No runs yet.';
+      list.appendChild(li);
+    }
+    rows.forEach((r, i) => {
+      const li = document.createElement('li');
+      li.className = `lb-row${i === 0 ? ' top' : ''}`;
+      const cells = [
+        ['lb-rank', `#${i + 1}`],
+        ['lb-score', r.score.toLocaleString('en-US')],
+        ['lb-meta', `Level ${r.level} · ${r.kos} KOs`],
+        ['lb-date', r.date || ''],
+      ];
+      for (const [cls, text] of cells) {
+        const s = document.createElement('span');
+        s.className = cls;
+        s.textContent = text;
+        li.appendChild(s);
+      }
+      list.appendChild(li);
+    });
+    $('lb-note').textContent = note;
+  }
+
   setPauseLabels(restart, quit) {
     $('pause-restart').textContent = restart;
     $('pause-quit').textContent = quit;
   }
 
   // ---------------- skins ----------------
-  buildSkins(stats, selectedId, previewId, onPick) {
+  buildSkins(stats, selectedId, previewId, onPick, owned = [], coins = 0) {
     const grid = $('skin-grid');
     grid.innerHTML = '';
     for (const skin of SKINS) {
-      const unlocked = isUnlocked(skin, stats);
+      const unlocked = isUnlocked(skin, stats, owned);
       const card = document.createElement('button');
       card.className = 'skin-card';
       card.setAttribute('aria-label', `${skin.name}${unlocked ? '' : ' (locked)'}`);
@@ -343,11 +556,20 @@ export class UI {
       grid.appendChild(card);
     }
     const prev = SKINS.find((s) => s.id === previewId) || SKINS[0];
-    const unlocked = isUnlocked(prev, stats);
+    const unlocked = isUnlocked(prev, stats, owned);
+    const rule = prev.unlock.type;
     $('skin-name').textContent = prev.name;
-    $('skin-status').textContent = unlocked ? (prev.id === selectedId ? 'Equipped' : 'Unlocked') : unlockText(prev);
-    $('skin-progress-wrap').style.visibility = unlocked ? 'hidden' : 'visible';
+    let status = unlocked ? (prev.id === selectedId ? 'Equipped' : 'Unlocked') : unlockText(prev);
+    if (!unlocked && prev.price && rule !== 'shop') status += ', or buy it';
+    $('skin-status').textContent = status;
+    const showBar = !unlocked && rule !== 'shop' && rule !== 'daily';
+    $('skin-progress-wrap').style.visibility = showBar ? 'visible' : 'hidden';
     $('skin-progress').style.width = `${Math.round(unlockProgress(prev, stats) * 100)}%`;
+    const buy = $('skin-buy');
+    buy.hidden = unlocked || !prev.price;
+    buy.classList.toggle('poor', coins < (prev.price || 0));
+    buy.dataset.skin = prev.id;
+    $('skin-price').textContent = String(prev.price || 0);
   }
 
   setDanger(on) {
