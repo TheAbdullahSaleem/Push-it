@@ -810,3 +810,171 @@ kbd {
 .gold-blob {
   filter: drop-shadow(0 0.3rem 0 rgba(23, 15, 51, 0.45));
 }
+
+/* ===================== level map: tiles, stepping stones, cloud edges */
+.map-band {
+  opacity: 1;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.14) 2px, transparent 2.6px) 0 0 / 30px 30px,
+    linear-gradient(to top, var(--bot), var(--top));
+}
+
+/* each world hangs over the one below with a soft cloud edge */
+.map-band::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -22px;
+  height: 24px;
+  background: radial-gradient(32px 24px at 50% 0, var(--bot) 97%, transparent 100%) 0 0 / 64px 24px repeat-x;
+  filter: drop-shadow(0 4px 0 rgba(23, 15, 51, 0.22));
+  pointer-events: none;
+}
+
+.map-band.first::after {
+  display: none;
+}
+
+/* stepping stones between levels */
+.map-dot {
+  width: 0.95rem;
+  height: 0.65rem;
+  margin: 0 0 -0.33rem -0.48rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  border: 2px solid rgba(23, 15, 51, 0.45);
+  box-shadow: 0 2px 0 rgba(23, 15, 51, 0.35);
+}
+
+.map-dot.done {
+  background: #fff;
+  border-color: var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+/* level tiles: chunky, outlined, in the world's colour */
+.map-node {
+  width: 4.4rem;
+  height: 4.2rem;
+  margin: 0 0 -2.1rem -2.2rem;
+  border: 4px solid var(--ink);
+  border-radius: 1.3rem;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--node) 55%, #fff) 0%, var(--node) 48%, color-mix(in srgb, var(--node) 85%, #000) 100%);
+  box-shadow: inset 0 -0.42rem 0 color-mix(in srgb, var(--node) 55%, #000), inset 0 0.2rem 0 rgba(255, 255, 255, 0.5), 0 0.38rem 0 var(--ink);
+  transition: transform 0.08s;
+}
+
+.map-node::after {
+  left: 14%;
+  top: 10%;
+  width: 34%;
+  height: 16%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  transform: rotate(-12deg);
+}
+
+.map-node:hover {
+  transform: translateY(-3px);
+}
+
+.map-node:active {
+  transform: translateY(3px);
+}
+
+.map-node.done {
+  border-color: var(--ink);
+}
+
+.map-node.locked {
+  background: linear-gradient(180deg, #a9a6c4 0%, #807ca3 55%, #6a6690 100%);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: inset 0 -0.42rem 0 #4b4770, inset 0 0.2rem 0 rgba(255, 255, 255, 0.35), 0 0.38rem 0 var(--ink);
+}
+
+.map-node.locked::after {
+  opacity: 0.25;
+}
+
+.map-lock svg {
+  filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.35));
+}
+
+/* the level to play next: white ring and a little hop */
+.map-node.current,
+.map-node.fresh {
+  box-shadow: inset 0 -0.42rem 0 color-mix(in srgb, var(--node) 55%, #000), inset 0 0.2rem 0 rgba(255, 255, 255, 0.5), 0 0.38rem 0 var(--ink), 0 0 0 5px #fff, 0 0.38rem 0 5px #fff, 0 0 1.6rem 0.6rem color-mix(in srgb, var(--node) 70%, transparent);
+}
+
+.map-node.current {
+  animation: tileHop 1.6s ease-in-out infinite;
+}
+
+@keyframes tileHop {
+  0%, 60%, 100% { transform: translateY(0); }
+  72% { transform: translateY(-0.45rem); }
+  84% { transform: translateY(0); }
+  90% { transform: translateY(-0.15rem); }
+}
+
+.map-num {
+  font-size: 1.9rem;
+}
+
+.stars.mini {
+  bottom: -1.35rem;
+  padding: 0.05rem 0.35rem;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+/* world labels: coloured ribbons */
+.map-band-label {
+  background: var(--acc, #6a4cf0);
+  color: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 0.6rem;
+  padding: 0.25rem 1rem 0.35rem;
+  box-shadow: inset 0 -0.25rem 0 rgba(0, 0, 0, 0.22), inset 0 0.15rem 0 rgba(255, 255, 255, 0.35), 0 0.25rem 0 var(--ink);
+  font-size: 1rem;
+  z-index: 2;
+}
+
+.map-band-label small {
+  color: var(--ink);
+  opacity: 0.85;
+  text-shadow: none;
+  letter-spacing: 0.1em;
+}
+
+/* star chest strip */
+.chest-bar {
+  background: var(--ink-soft);
+  border-bottom: 3px solid var(--ink);
+}
+
+.chest-icon {
+  border: 2.5px solid var(--ink);
+  box-shadow: inset 0 0 0 2px #ffc531;
+}
+
+.chest-progress {
+  height: 0.85rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+}
+
+.chest-progress .progress-fill {
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8af57a, #36c246);
+}
+
+.chest-text {
+  font-family: var(--display);
+  font-weight: 400;
+  color: #fff;
+  text-shadow: var(--outline);
+}

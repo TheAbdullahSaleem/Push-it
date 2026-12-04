@@ -364,7 +364,9 @@ export class UI {
       const top = i === N ? height : posY(i) - gap / 2;
       band.style.bottom = `${bottom}px`;
       band.style.height = `${top - bottom}px`;
-      band.style.background = `linear-gradient(to top, ${hex(t.skyBottom)}, ${hex(t.skyTop)})`;
+      band.style.setProperty('--bot', hex(t.skyBottom));
+      band.style.setProperty('--top', hex(t.skyTop));
+      if (start === 0) band.classList.add('first');
       path.appendChild(band);
       // world name at the start of the band, on the side away from the path
       const label = document.createElement('div');
@@ -404,6 +406,7 @@ export class UI {
       node.style.left = `${posX(i)}%`;
       node.style.bottom = `${posY(i)}px`;
       node.style.setProperty('--node', hex(THEMES[lv.theme].accent));
+      node.style.rotate = `${i % 2 ? 3 : -3}deg`; // a little hand-placed wobble
       node.setAttribute('aria-label', open ? `Level ${n}, ${stars} stars` : `Level ${n}, locked`);
       node.innerHTML = open ? `<span class="map-num">${n}</span>` : `<span class="map-lock">${LOCK_SVG}</span>`;
       if (open && stars > 0) {
