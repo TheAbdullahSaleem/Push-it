@@ -1,4 +1,5 @@
 import './styles.css';
+import './theme.css';
 import { GameRenderer } from './render/renderer.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';

@@ -8,7 +8,7 @@ export const THEMES = {
     skyTop: 0x4aa8ff, skyBottom: 0xd8f1ff, fog: 0xbfe3ff,
     tileA: 0x7fd65a, tileB: 0x6cc24a, side: 0x8b5a34, sideDark: 0x5e3b20,
     abyssA: 0x2a7fd4, abyssB: 0x56b4f0, abyssStyle: 'water',
-    accent: 0xffcf33, deco: 'clouds', rock: 0x9c8f7a,
+    accent: 0xff6fae, deco: 'clouds', rock: 0x9c8f7a,
     sun: 0xfff3d6, ambient: 0xbfdcff, ground: 0x6b8a4a,
     friction: 3.2, accelScale: 1,
     music: 0,

@@ -19,7 +19,7 @@ export const SKINS = [
   { id: 'frost', name: 'Frost', color: 0xbfeaff, acc: 'band', metal: 0.3, rough: 0.25, price: 550, unlock: { type: 'shop' } },
   { id: 'robo', name: 'Robo Chrome', color: 0xb8c4d6, acc: 'antenna', metal: 0.85, rough: 0.2, price: 650, unlock: { type: 'level', value: 10 } },
   { id: 'magma', name: 'Magma', color: 0xff5a1f, emissive: 0x7a1a00, acc: 'horns', price: 750, unlock: { type: 'level', value: 15 } },
-  { id: 'golden', name: 'Golden', color: 0xffd23f, acc: 'crown', metal: 0.95, rough: 0.12, emissive: 0x3a2a00, price: 1200, unlock: { type: 'daily' } },
+  { id: 'golden', name: 'Golden', color: 0xffb21f, acc: 'crown', metal: 0.9, rough: 0.16, emissive: 0x4a2400, price: 1200, unlock: { type: 'daily' } },
 ];
 
 export function getSkin(id) {
