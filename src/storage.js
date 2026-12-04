@@ -26,6 +26,9 @@ const DEFAULTS = {
   online: { bots: 1, botSkill: 'normal', rounds: 3, arena: 'random', wins: 0, matches: 0 },
   // personal leaderboard: best Endless runs {score, level, kos, name, date}
   leaderboard: [],
+  // world leaderboard: the best score sent so far, and the keys of our entries
+  worldBest: 0,
+  worldIds: [],
   settings: {
     difficulty: 'normal', // easy | normal | hard
     sfx: true,

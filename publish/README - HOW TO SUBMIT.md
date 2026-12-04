@@ -7,7 +7,7 @@ Go to https://developer.crazygames.com, sign in, and choose **Submit a game**.
 
 | Folder / file | What it is | Where it goes in the form |
 |---|---|---|
-| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 4 files, 0.83 MB, with `index.html` at the zip root. | **Game files** (HTML5 upload) |
+| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 7 files, 1.03 MB, with `index.html` at the zip root. | **Game files** (HTML5 upload) |
 | `2-covers/cover-landscape-1920x1080.png` | Cover, 16:9 | **Landscape cover** |
 | `2-covers/cover-portrait-800x1200.png` | Cover, 2:3 | **Portrait cover** |
 | `2-covers/cover-square-800x800.png` | Cover, 1:1 | **Square cover** |
@@ -36,7 +36,7 @@ Notes on the media:
 
 **Multiplayer:** yes.
 - Online: player-hosted rooms for 2-4 players. One player hosts and gets a room code and invite link; friends join with either. It uses the CrazyGames invite/room API and shows CrazyGames usernames.
-- Players connect peer-to-peer (WebRTC). The free PeerJS server only matches players by room code, so there is no game server to run or pay for.
+- Players connect peer-to-peer (WebRTC) when their networks allow it. Otherwise the game relays them through its Firebase database (or a public relay as a backup), so it works on mobile data and strict networks too.
 - Local: Party mode, 2-4 players on one device.
 
 **Suggested category and tags** (pick what the form offers):
@@ -87,12 +87,12 @@ After uploading the zip, open the preview and check these:
 - SDK: CrazyGames HTML5 SDK v3.
   - Called: `init`, `loadingStart/Stop`, `gameplayStart/Stop`, `happytime`, `muteAudio` settings, the data module, `user.getUser`, and the room API (`inviteLink`, `getInviteParam`, `updateRoom`, `leftRoom`, `addJoinRoomListener`, `isInstantMultiplayer`). `user.submitScore` too, once a leaderboard key is set.
   - Ads: none. Basic Launch has no monetization, and midgame ads are switched off in the code.
-- Size: 0.74 MB initial download (the 0.09 MB online module loads only when a player opens Online), which is eligible for the mobile homepage (20 MB limit).
-- No external links, no tracking or analytics, English only. Online rooms contact the PeerJS matchmaking server (0.peerjs.com) only when a player opens Online. Content fits PEGI 12 or lower: cartoon blobs bumping each other.
+- Size: 0.80 MB initial download (the online and Firebase modules, 0.27 MB, load only when needed), which is eligible for the mobile homepage (20 MB limit).
+- No external links, no tracking or analytics, English only. The game contacts its own Firebase database (world leaderboard, online relay). When a player opens Online it also contacts the PeerJS matchmaking server and, as a backup relay, public MQTT brokers. Content fits PEGI 12 or lower: cartoon blobs bumping each other.
 
 ## Leaderboard
 
-The game has its own leaderboard (Ranks on the menu): the player's top 10 Endless runs and their records.
+The game has its own leaderboard (Ranks on the menu): a World tab with the top 50 Endless scores from all players (Firebase), the player's own top 10 runs, and their records.
 
 CrazyGames leaderboards are only for games CrazyGames invites. If you get invited:
 1. Copy the **Encryption Key** from the leaderboard settings in the developer portal.

@@ -16,8 +16,8 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
 - ✅ Production build: `npm run build`. Output is `dist/`: `index.html` plus 3 assets, about 0.83 MB. One of them (PeerJS, 0.09 MB) loads only when a player opens Online.
 - ✅ Every path is relative (`base: './'` in `vite.config.js`). `npm run package` checks this.
 - ✅ File count is 4. The limit is 1500.
-- ✅ Total size is about 0.83 MB. The limit is 250 MB (50 MB without the SDK).
-- ✅ Initial download is about 0.74 MB.
+- ✅ Total size is about 1.03 MB. The limit is 250 MB (50 MB without the SDK).
+- ✅ Initial download is about 0.80 MB (online and Firebase modules load only when needed).
   - The limit is 50 MB, or 20 MB or less to be eligible for the mobile homepage.
   - Everything loads before the first `gameplayStart`.
 - ✅ Upload file: `npm run package` creates `release/push-it-3d-1.0.0.zip`, with `index.html` at the zip root.
@@ -56,8 +56,11 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
 - ✅ Arrow keys and Space do not scroll the page inside the iframe.
 - ✅ The game has no fullscreen button, because CrazyGames provides one. It never uses Esc.
 - ✅ No external links, no cross-promotion, no app-store links, no ads of its own.
-- ✅ There is no analytics and no tracking. Only two services are contacted: the platform SDK, and, only when a player opens an online room, the free PeerJS server that connects players by room code (WebRTC, peer-to-peer).
-  - 🔁 Online players see each other's chosen names, and peer-to-peer play exposes IP addresses to the others in the room. Check CrazyGames' current multiplayer requirements before submitting.
+- ✅ There is no analytics and no tracking. Services contacted:
+  - the platform SDK;
+  - the game's Firebase Realtime Database, for the World leaderboard (opening Ranks, or a new best Endless score) and as an online relay;
+  - only when a player opens an online room: the PeerJS server that connects players by room code, and, if a direct link fails, public MQTT brokers (HiveMQ, test.mosquitto.org) as a backup relay.
+  - 🔁 Online players see each other's chosen names, and direct peer-to-peer play exposes IP addresses to the others in the room. Check CrazyGames' current multiplayer requirements before submitting.
 - ✅ Landscape is the main layout. Portrait also works: the menus stack and the camera reframes.
   - The game does not lock orientation itself.
   - 📝 Choose your supported orientations in the submission form.
@@ -69,7 +72,7 @@ Legend: ✅ done and verified in this project · 🔁 re-check by hand before ea
   - Smallest: 800×450 (mobile) and 821×462.
   - Largest: 1920×1080.
   - The UI scales with `clamp()`. Screenshots in `test-results/` cover 800×450, 1216×684, 1920×1080 and 450×800.
-- ✅ Controls are easy to learn. A How to Play screen appears on first play, and contextual hints introduce ice, bumpers and sweepers.
+- ✅ Controls are easy to learn. A 4.5-second coach (move, dash, push them off) runs during the first level, contextual hints introduce ice, bumpers and sweepers, and the full How to Play page is on the menu.
   - Keys use physical layout, so AZERTY works.
 - ✅ No errors or crashes. The e2e test fails on any console error or page error.
 - ✅ Name and assets are original. Everything is procedural, and there are no third-party art or sound assets.

@@ -9,6 +9,7 @@ import {
   chestProgress, openChests, recordRun,
 } from './progress.js';
 import { Online } from './online.js';
+import { worldEnabled, submitWorld, fetchWorld } from './leaderboard.js';
 
 const STEP = 1 / 120; // fixed physics step: identical behaviour at any refresh rate
 const MAX_STEPS = 12;
@@ -97,6 +98,7 @@ export class Game {
     ui.on('rematch', () => (this.match && this.match.online ? this.online.startMatch() : this.startParty()));
     ui.on('match-setup', () => (this.match && this.match.online ? this.online.showLobby() : this.openParty()));
     ui.on('leaderboard', () => this.openLeaderboard());
+    ui.on('lb-tab', (btn) => this.leaderboardTab(btn.dataset.tab));
     ui.on('daily', () => this.openDaily());
     ui.on('daily-claim', () => this.claimDailyReward());
     ui.on('missions', () => this.openMissions());
@@ -215,11 +217,45 @@ export class Game {
       ['Total KOs', stats.totalKOs.toLocaleString('en-US')],
       ['Online wins', `${data.online.wins} / ${data.online.matches}`],
     ];
-    const note = platform.environment === 'crazygames' && CONFIG.crazyLeaderboardKey
-      ? 'Your best Endless scores also go to the CrazyGames leaderboard on the game page.'
+    const note = worldEnabled()
+      ? 'Your best Endless run goes on the World board. Play Endless to climb it!'
       : 'Your top 10 Endless runs on this device. Play Endless to get on the board!';
     this.ui.renderLeaderboard(records, data.leaderboard, note);
     this.ui.show('leaderboard');
+    this.leaderboardTab(worldEnabled() ? 'world' : 'mine');
+  }
+
+  async leaderboardTab(tab) {
+    this.ui.setLeaderboardTab(tab);
+    if (tab !== 'world') return;
+    if (!worldEnabled()) {
+      this.ui.renderWorld({ state: 'off' });
+      return;
+    }
+    this.ui.renderWorld({ state: 'loading' });
+    try {
+      const rows = await fetchWorld();
+      if (this.state === 'leaderboard') this.ui.renderWorld({ state: 'ok', rows, mine: new Set(this.save.data.worldIds) });
+    } catch (err) {
+      console.warn('[leaderboard]', err && err.message);
+      if (this.state === 'leaderboard') this.ui.renderWorld({ state: 'error' });
+    }
+  }
+
+  // send a new personal best to the world leaderboard (never blocks the game)
+  async sendWorldScore(run) {
+    const data = this.save.data;
+    if (!worldEnabled() || !(run.score > data.worldBest)) return;
+    try {
+      const name = (await platform.getUsername()) || data.name || 'Player';
+      const key = await submitWorld({ name, score: run.score, level: run.level, kos: run.kos });
+      if (!key) return;
+      data.worldBest = run.score;
+      data.worldIds = [...data.worldIds, key].slice(-10);
+      this.save.save();
+    } catch (err) {
+      console.warn('[leaderboard] could not send the score', err && err.message);
+    }
   }
 
   // ======================= daily reward / missions / coins =======================
@@ -808,6 +844,7 @@ export class Game {
     });
     this.save.save();
     platform.submitScore(run.score);
+    this.sendWorldScore(run);
     this.ui.setText('over-rank', rank ? `#${rank} on your leaderboard!` : '');
     if (isBest && run.score > 0) platform.happytime();
     this.ui.setCoinGain('over-coins', run.coins);

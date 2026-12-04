@@ -17,3 +17,18 @@ export const PLAYER_COLORS = [0xffd23f, 0x3fe0ff, 0xff5fb4, 0x9dff4f];
 // Encryption Key from the Developer Portal (Leaderboard settings) here to submit
 // Endless scores. Empty = disabled. The leaderboard is shown on the game page.
 CONFIG.crazyLeaderboardKey = '';
+
+// Firebase Realtime Database: the global leaderboard, and the relay for online
+// play when two players cannot connect directly. These values are public by
+// design (every Firebase web app ships them); the database rules in
+// firebase/database.rules.json decide what players may read and write.
+// An empty databaseURL turns both features off.
+CONFIG.firebase = {
+  apiKey: 'AIzaSyDiMB5h--rCJ5Euihkh2u8NmEGJQu9ezgQ',
+  authDomain: 'push-it-b9fdf.firebaseapp.com',
+  databaseURL: 'https://push-it-b9fdf-default-rtdb.firebaseio.com',
+  projectId: 'push-it-b9fdf',
+  storageBucket: 'push-it-b9fdf.firebasestorage.app',
+  messagingSenderId: '10826327514',
+  appId: '1:10826327514:web:f45138d13b6f1379420ce3',
+};

@@ -163,8 +163,12 @@
         <div class="panel lb-panel">
           <h2>Leaderboard</h2>
           <div class="lb-records" id="lb-records"></div>
-          <h3 class="lb-title">Top Endless runs</h3>
-          <ol class="lb-list" id="lb-list"></ol>
+          <div class="lb-tabs" id="lb-tabs">
+            <button class="lb-tab on" data-action="lb-tab" data-tab="world" id="lb-tab-world">World</button>
+            <button class="lb-tab" data-action="lb-tab" data-tab="mine" id="lb-tab-mine">My runs</button>
+          </div>
+          <ol class="lb-list" id="lb-world"></ol>
+          <ol class="lb-list" id="lb-list" hidden></ol>
           <p class="muted small" id="lb-note"></p>
           <button class="btn btn-primary" data-action="back" data-primary>Back</button>
         </div>

@@ -16,6 +16,7 @@
 // on the internet; players always use 'peer'.
 
 import { MqttLink, RELAY_BROKERS } from './relay.js';
+import { getDb, firebaseEnabled, timeout as fbTimeout } from './firebase.js';
 
 export const NET_VERSION = 1;
 export const MAX_PLAYERS = 4;
@@ -73,7 +74,8 @@ export class NetSession {
       }
       let direct = false;
       let directErr = null;
-      if (this.transport !== 'relay') {
+      const forced = this.transport === 'relay' || this.transport === 'firebase';
+      if (!forced) {
         try {
           await this.peerOpen(ID_PREFIX + code);
           direct = true;
@@ -83,8 +85,14 @@ export class NetSession {
           this.destroyPeer();
         }
       }
-      const relays = await this.relayHost(code);
-      if (!direct && relays === 0) throw directErr || netError('server', 'Could not reach the online service. Check your connection and try again.');
+      const [relays, fb] = await Promise.all([
+        this.transport === 'firebase' ? 0 : this.relayHost(code),
+        firebaseEnabled() ? this.fbHost(code).then(() => 1, (err) => {
+          console.warn('[net] Firebase relay unavailable', err && err.message);
+          return 0;
+        }) : 0,
+      ]);
+      if (!direct && relays + fb === 0) throw directErr || netError('server', 'Could not reach the online service. Check your connection and try again.');
       this.code = code;
       return code;
     }
@@ -97,7 +105,7 @@ export class NetSession {
     this.code = code;
     if (this.transport === 'local') return this.localJoin(code);
     let directErr = null;
-    if (this.transport !== 'relay') {
+    if (this.transport !== 'relay' && this.transport !== 'firebase') {
       try {
         await withTimeout(this.peerJoin(code), DIRECT_TIMEOUT_MS, () => netError('timeout', 'Could not reach that room.'));
         this.via = 'direct';
@@ -110,6 +118,17 @@ export class NetSession {
       this.onStatus('Trying another way to connect...');
     }
     try {
+      if (firebaseEnabled() && !this.closed) {
+        try {
+          await this.fbJoin(code);
+          this.via = 'firebase';
+          return undefined;
+        } catch (err) {
+          this.fbCleanup();
+          if (err.code === 'notfound' && this.transport === 'firebase') throw err;
+        }
+      }
+      if (this.transport === 'firebase') throw netError('notfound', 'Room not found. Check the code - the host may have left.');
       await this.relayJoin(code);
       this.via = 'relay';
       return undefined;
@@ -151,7 +170,11 @@ export class NetSession {
     // relay joiners share one "everyone" topic per relay: send once each
     const sent = new Set();
     for (const [id, c] of this.conns) {
-      if (c.link) {
+      if (c.fb) {
+        if (sent.has(c.fb)) continue;
+        sent.add(c.fb);
+        this.fbBroadcast(msg);
+      } else if (c.link) {
         if (sent.has(c.link)) continue;
         sent.add(c.link);
         c.link.publish(`${RELAY_PREFIX}${this.code}/all`, { k: 'msg', m: msg });
@@ -177,6 +200,7 @@ export class NetSession {
     this.destroyPeer();
     for (const l of this.links) l.close();
     this.links = [];
+    this.fbCleanup(true);
     if (this.channel) {
       this.channel.postMessage({ kind: 'gone', from: this.selfId });
       this.channel.close();
@@ -271,6 +295,141 @@ export class NetSession {
       }
     }
     throw netError('notfound', 'Room not found. Check the code - the host may have left.');
+  }
+
+  // ---------------- Firebase relay ----------------
+  // rooms/<code>: open (host alive), h (to host), c/<id> (to one joiner),
+  // all (to every joiner), snap (latest world), in/<id> (joiner input),
+  // gone/<id> (joiner left). The host's disconnect removes the room.
+  fbConn(send, close) {
+    const handlers = {};
+    return {
+      send,
+      close,
+      on: (ev, fn) => {
+        handlers[ev] = fn;
+      },
+      fire: (ev, arg) => handlers[ev] && handlers[ev](arg),
+    };
+  }
+
+  async fbHost(code) {
+    const { db, api } = await fbTimeout(getDb(), 8000, 'database');
+    const room = api.ref(db, `rooms/${code}`);
+    const at = (p) => api.child(room, p);
+    await fbTimeout(api.set(at('open'), { t: api.serverTimestamp(), v: NET_VERSION }), 8000, 'room');
+    api.onDisconnect(room).remove();
+    const fb = { api, db, room, at, offs: [], host: true };
+    this.fb = fb;
+    const connFor = (f) => {
+      const conn = this.fbConn(
+        (m) => api.push(at(`c/${f}`), { k: 'msg', m }),
+        () => api.push(at(`c/${f}`), { k: 'close' }),
+      );
+      conn.fb = fb;
+      return conn;
+    };
+    fb.offs.push(api.onChildAdded(at('h'), (snap) => {
+      const msg = snap.val();
+      api.remove(snap.ref);
+      if (this.closed || !msg || typeof msg.f !== 'string' || msg.f.length > 40) return;
+      const id = `f:${msg.f}`;
+      if (msg.k === 'connect') {
+        if (this.conns.has(id)) return;
+        api.push(at(`c/${msg.f}`), { k: 'accept' });
+        this.attach(id, connFor(msg.f));
+      } else if (msg.k === 'msg') {
+        const c = this.conns.get(id);
+        if (c) c.fire('data', msg.m);
+      }
+    }));
+    const onInput = (snap) => {
+      const c = this.conns.get(`f:${snap.key}`);
+      const v = snap.val();
+      if (c && v) c.fire('data', v);
+    };
+    fb.offs.push(api.onChildAdded(at('in'), onInput));
+    fb.offs.push(api.onChildChanged(at('in'), onInput));
+    fb.offs.push(api.onChildAdded(at('gone'), (snap) => {
+      const f = snap.key;
+      const c = this.conns.get(`f:${f}`);
+      if (c) c.fire('close');
+      for (const p of [`c/${f}`, `in/${f}`, `gone/${f}`]) api.remove(at(p));
+    }));
+  }
+
+  fbBroadcast(msg) {
+    const fb = this.fb;
+    if (!fb || !fb.host) return;
+    const { api, at } = fb;
+    if (msg.t === 's') {
+      api.set(at('snap'), msg); // only the latest world matters
+      return;
+    }
+    const ref = api.push(at('all'), { m: msg });
+    setTimeout(() => api.remove(ref), 15000); // keep the room small
+  }
+
+  async fbJoin(code) {
+    const { db, api } = await fbTimeout(getDb(), 8000, 'database');
+    const room = api.ref(db, `rooms/${code}`);
+    const at = (p) => api.child(room, p);
+    const open = await fbTimeout(api.get(at('open')), 8000, 'room');
+    if (!open.exists()) throw netError('notfound', 'Room not found. Check the code - the host may have left.');
+    const me = api.push(at('h')).key; // a unique, time-ordered id
+    const fb = { api, db, room, at, offs: [], host: false, me };
+    this.fb = fb;
+    const conn = this.fbConn(
+      (m) => (m && m.t === 'in' ? api.set(at(`in/${me}`), m) : api.push(at('h'), { k: 'msg', f: me, m })),
+      () => api.set(at(`gone/${me}`), true),
+    );
+    api.onDisconnect(at(`gone/${me}`)).set(true);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(netError('notfound', 'The host did not answer. Try again.')), 8000);
+      let accepted = false;
+      fb.offs.push(api.onChildAdded(at(`c/${me}`), (snap) => {
+        const v = snap.val() || {};
+        if (v.k === 'accept' && !accepted) {
+          accepted = true;
+          clearTimeout(timer);
+          resolve();
+        } else if (v.k === 'msg') conn.fire('data', v.m);
+        else if (v.k === 'close') conn.fire('close');
+      }));
+      api.push(at('h'), { k: 'connect', f: me });
+    });
+    // messages to everyone, from now on only
+    fb.offs.push(api.onChildAdded(api.query(at('all'), api.orderByKey(), api.startAfter(me)), (snap) => {
+      const v = snap.val();
+      if (v && v.m) conn.fire('data', v.m);
+    }));
+    fb.offs.push(api.onValue(at('snap'), (snap) => {
+      const v = snap.val();
+      if (v) conn.fire('data', v);
+    }));
+    fb.offs.push(api.onValue(at('open'), (snap) => {
+      if (!snap.exists()) conn.fire('close');
+    }));
+    this.attach('host', conn);
+  }
+
+  fbCleanup(closing = false) {
+    const fb = this.fb;
+    if (!fb) return;
+    this.fb = null;
+    for (const off of fb.offs) {
+      try {
+        off();
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    try {
+      if (fb.host && closing) fb.api.remove(fb.room);
+      else if (!fb.host && fb.me) fb.api.set(fb.at(`gone/${fb.me}`), true);
+    } catch (_) {
+      /* ignore */
+    }
   }
 
   // ---------------- PeerJS transport ----------------

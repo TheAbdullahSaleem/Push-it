@@ -681,6 +681,41 @@ export class UI {
     $('lb-note').textContent = note;
   }
 
+  // tab: 'world' | 'mine'. world: {state:'loading'|'error'|'ok'|'off', rows, mine:Set}
+  setLeaderboardTab(tab) {
+    $('lb-tab-world').classList.toggle('on', tab === 'world');
+    $('lb-tab-mine').classList.toggle('on', tab === 'mine');
+    $('lb-world').hidden = tab !== 'world';
+    $('lb-list').hidden = tab !== 'mine';
+  }
+
+  renderWorld({ state, rows = [], mine = new Set() }) {
+    const list = $('lb-world');
+    list.innerHTML = '';
+    const msg = (text) => {
+      const li = document.createElement('li');
+      li.className = 'lb-empty';
+      li.textContent = text;
+      list.appendChild(li);
+    };
+    if (state === 'loading') return msg('Loading the world leaderboard...');
+    if (state === 'error') return msg('Could not load the world leaderboard. Check your connection.');
+    if (state === 'off') return msg('The world leaderboard is not set up yet.');
+    if (!rows.length) return msg('No scores yet. Be the first!');
+    rows.forEach((r, i) => {
+      const li = document.createElement('li');
+      li.className = `lb-row world${i < 3 ? ` medal m${i + 1}` : ''}${mine.has(r.id) ? ' me' : ''}`;
+      for (const [cls, text] of [['lb-rank', `#${i + 1}`], ['lb-name', r.name], ['lb-score', r.score.toLocaleString('en-US')], ['lb-meta', `Lv ${r.level}`]]) {
+        const s = document.createElement('span');
+        s.className = cls;
+        s.textContent = text;
+        li.appendChild(s);
+      }
+      list.appendChild(li);
+    });
+    return undefined;
+  }
+
   setPauseLabels(restart, quit) {
     $('pause-restart').textContent = restart;
     $('pause-quit').textContent = quit;

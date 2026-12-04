@@ -4,7 +4,7 @@ A 3D physics arena brawler for the browser. You are a bouncy blob on a floating 
 
 - **Engine:** [three.js](https://threejs.org) (WebGL), bundled with [Vite](https://vitejs.dev).
 - **Assets:** none. All geometry, materials, effects, music and sound effects are generated in code. There are no image, model or audio files.
-- **Size:** about 0.83 MB uncompressed and 232 KB gzipped. The build is 4 files; the online module (PeerJS, 0.09 MB) loads only when a player opens Online.
+- **Size:** about 1.03 MB uncompressed and 295 KB gzipped. The build is 7 files. The online module (PeerJS, 0.09 MB) and the Firebase modules (0.18 MB) load only when needed (Online or the World leaderboard).
 - **Platform:** made for the CrazyGames Basic Launch. It also runs on any static web host, with or without the CrazyGames SDK.
 - **Play online:** https://theabdullahsaleem.github.io/Push-it/ (GitHub Pages, standalone build).
 
@@ -65,9 +65,10 @@ Upload `release/push-it-3d-1.0.0.zip` to CrazyGames. Its root contains `index.ht
   - From level 21, levels are generated (40 more on the map, without end in Endless mode) and slowly get harder: more and smarter bots, and more hazards.
   - Every level starts with the blobs dropping in from the sky. A red glow warns you when you're standing on the edge.
 - **Coins:** earned from knockouts (2 each), clearing levels (more for more stars, with a bonus for stars you never had before), Endless levels, Party matches, the daily reward, missions and star chests. Spend them on skins.
-- **Daily reward:** a 7-day calendar that greets returning players. Claim once a day; the streak grows on consecutive days and restarts if you miss one. Day 7 gives the exclusive **Golden** skin (coins once you own it).
-- **Daily missions:** 3 new missions every day (the same for everyone on a given date), such as "Knock out 10 rivals" or "Clear 2 levels without losing a life". Each pays coins, plus a bonus for finishing all three. Red dots on the menu show when a reward is waiting.
-- **Leaderboard (Ranks):** your top 10 Endless runs (score, level, KOs, date) and your records: best score, best Endless level, stars, total KOs and online wins. On CrazyGames, Endless scores are also sent to the CrazyGames leaderboard once it is set up (see below).
+- **First visit:** the daily reward opens as soon as a player arrives. **Claim & Play** gives the coins and starts their next level about 2 seconds later ("Stay in menu" cancels). A brand-new player goes straight into level 1, where a 3-step coach (move, dash, push them off) explains everything in about 4.5 seconds. The full How to Play page is still on the menu.
+- **Daily reward:** a 7-day calendar that greets every player once a day. Claim once a day; the streak grows on consecutive days and restarts if you miss one. Day 7 gives the exclusive **Golden** skin (coins once you own it).
+- **Daily missions:** 3 new missions every day (the same for everyone on a given date), such as "Knock out 10 rivals" or "Clear 2 levels without losing a life". Each pays coins, plus a bonus for finishing all three. They are shown on the home page (a card on wide screens and portrait phones; the Missions button elsewhere), where finished ones can be claimed directly. Red dots on the menu show when a reward is waiting.
+- **Leaderboard (Ranks):** a **World** tab with the top 50 Endless scores from all players (Firebase, see [Firebase](#firebase)), a **My runs** tab with your top 10 Endless runs on this device, and your records: best score, best Endless level, stars, total KOs and online wins. A run is sent to the World board only when it beats your own best. On CrazyGames, Endless scores are also sent to the CrazyGames leaderboard once it is set up (see below).
 - **Star chests:** every 15 stars on the level map opens a chest of 120 coins. The map shows the progress to the next chest.
 - **Skins:** 15 skins with procedural accessories (cap, leaf, bow, horns, crown, headband, halo, antenna). Ten unlock by milestones (best level, lifetime KOs, best score, runs played) or can be bought; four are sold for coins only; Golden is the day-7 reward. Result screens show how close you are to the next skin.
 - **Saving:** level map progress (open levels and stars), coins, owned skins, daily streak, missions, best score, best level, total KOs, runs played, selected skin, Party setup, online name and room setup, online wins, the leaderboard and settings. On CrazyGames these go through the SDK data module, which syncs for signed-in players. Everywhere else they use `localStorage`.
@@ -147,20 +148,28 @@ You can test the SDK locally: `npm run preview` opens on localhost, where the SD
 Online play needs no game server and no account:
 
 - The host's game runs the match, with the same code as Party mode. Joiners send their stick and dash input 30 times a second and draw the host's world, sent 20 times a second.
-- Players connect directly to each other with WebRTC through [PeerJS](https://peerjs.com). PeerJS's free public server (0.peerjs.com) only introduces the players, using the room code. Its STUN/TURN servers help connections get through home routers. PeerJS is loaded only when a player opens a room, so it adds nothing to the first download.
+- Players first try to connect directly with WebRTC through [PeerJS](https://peerjs.com). PeerJS's free public server (0.peerjs.com) only introduces the players by room code. PeerJS is loaded only when a player opens a room.
+- If a direct link fails within 8 seconds (common on mobile data and strict routers; PeerJS's free TURN servers do not work), the joiner falls back to a **relay**: first the game's own Firebase Realtime Database, then free public MQTT brokers (HiveMQ, then test.mosquitto.org) over secure WebSockets. The host listens on all of them, so no setting is needed. Through a relay, the other players are about 75-150 ms behind, which is fine for this game.
 - It works the same on GitHub Pages, CrazyGames, or any static host. Invite links are `?room=CODE` links to the current page; on CrazyGames they come from the SDK.
-- Players' IP addresses are visible to the others in the room, as with any peer-to-peer game.
-- A few strict networks (some school or office firewalls) block WebRTC. Players there see a "could not reach" message.
+- With a direct link, players' IP addresses are visible to the others in the room, as with any peer-to-peer game. Relayed messages (inputs, positions, player names) pass through Firebase or the public broker; the public brokers are readable by anyone who knows the room's topic, so the game sends nothing private.
 - If the host leaves, the room closes and everyone returns to the menu. A player who leaves mid-match just drops out of the round.
-- The host's tab must stay open and visible, because the match runs there.
+- The host's tab must stay open, because the match runs there. It keeps running when the tab is in the background (a worker timer steps the game when the browser stops drawing it).
 - For a bigger or more reliable launch, you can run your own PeerJS server (`peerjs-server`) and point `new Peer()` in `src/net.js` to it.
+
+## Firebase
+
+The world leaderboard and the main online relay use a Firebase Realtime Database (project `push-it-b9fdf`, settings in `CONFIG.firebase` in `src/config.js`). The SDK is downloaded only when it is used. With `databaseURL` empty, the game falls back to the local leaderboard and the public relays.
+
+- **Rules:** paste `firebase/database.rules.json` into **Realtime Database → Rules**. They allow anyone to read the leaderboard and add a new entry with a valid shape (name 2-14 safe characters, score 1-500,000, level 1-500, KOs 0-5000, server time), but never to change or delete entries. Rooms can be read and written by anyone who knows a 5-character code; the list of rooms cannot be read.
+- **Free plan (Spark) limits:** 100 simultaneous connections, 1 GB stored, 10 GB downloaded a month. The leaderboard uses very little. A relayed online guest downloads about 50 MB an hour, so the free plan covers about 200 relayed guest-hours a month. Direct links use no Firebase data. If the limit is reached, rooms fall back to the public brokers. Watch **Usage** in the Firebase console, and switch to the Blaze (pay-as-you-go) plan if needed.
+- **Cheating:** without player accounts, a determined player could post a fake score up to the 500,000 limit. Delete bad entries in the Firebase console (Data tab).
 
 ## Testing
 
 - `npm test` runs 35 tests: 22 for the simulation, 9 for the retention systems (daily streaks across month and year ends, the day-7 skin, mission picking/progress/claiming, star chests, buying skins, the leaderboard) and 4 for online play (room codes, name cleaning, snapshot size and round-trip, a joiner's world following the host's).
   The 22 simulation tests cover level validity (all 60 map levels), spawns, falling and respawn, game over, dash strength, collisions, power-ups, shrinking, bot-only matches always finishing, bots staying active, a scripted player clearing level 1, determinism, bot colours, difficulty, and Party mode (spawns, separate inputs, last-player-standing, draws, rounds always finishing).
 - `npm run test:e2e` runs the production build in a real browser and checks:
-  - Menu, settings toggles, skins (locked and unlocked), and the tutorial on first play.
+  - The daily reward opening on arrival, Claim & Play starting the next level, "Stay in menu", the home page missions card, the quick coach on first play, settings toggles and skins (locked and unlocked).
   - The level map: stars, the next level unlocking, locked levels, the level popup, Try Again, and progress surviving a reload.
   - Endless mode, and a Party match: per-player keyboard controls, name tags, round wins, the match result and Rematch.
   - Coins from play, the daily reward greeting and claim, a 7-day streak awarding the Golden skin, daily missions, and buying a skin.

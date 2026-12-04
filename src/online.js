@@ -47,7 +47,7 @@ export class Online {
     // automated tests connect tabs of one browser instead of using the internet
     // (?net=relay forces the relay fallback, for testing it)
     const net = new URLSearchParams(window.location.search).get('net');
-    this.transport = net === 'local' || net === 'relay' ? net : 'peer';
+    this.transport = ['local', 'relay', 'firebase'].includes(net) ? net : 'peer';
     this.bindUi();
   }
 
@@ -553,7 +553,7 @@ export class Online {
     if (dash) this.dashCount++;
     const now = performance.now() / 1000;
     const key = `${x.toFixed(2)},${z.toFixed(2)},${this.dashCount}`;
-    const relay = this.session.via === 'relay';
+    const relay = this.session.via === 'relay' || this.session.via === 'firebase';
     const due = now - this.lastInputSent >= (relay ? 1 / 20 : INPUT_INTERVAL);
     if (dash || (due && (key !== this.lastSent || now - this.lastInputSent > 0.25))) {
       this.session.send('host', { t: 'in', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, d: this.dashCount });

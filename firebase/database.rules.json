@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "leaderboard": {
+      ".read": true,
+      ".indexOn": ["score"],
+      "$entry": {
+        ".write": "!data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['name', 'score', 'level', 'kos', 't'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 14 && newData.val().matches(/^[A-Za-z0-9 ._-]+$/)" },
+        "score": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 500000" },
+        "level": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500" },
+        "kos": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "$code.matches(/^[A-Z0-9]{5}$/)",
+        ".write": "$code.matches(/^[A-Z0-9]{5}$/)"
+      }
+    }
+  }
+}

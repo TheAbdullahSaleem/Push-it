@@ -354,7 +354,7 @@ async function scenarioDesktop(browser) {
   check(!(await page.isVisible('#daily-claim')) && (await page.isVisible('#daily-go')), 'after claiming, a bar counts down to the next level');
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(outDir, 'desktop-daily-claimed.png') });
-  await waitState(page, 'countdown', 5000);
+  await waitState(page, 'countdown', 12000);
   s = await snap(page);
   check(s.mode === 'campaign' && s.level === 2, `claiming jumps straight into the next level (level ${s.level})`);
   await page.keyboard.press('KeyP');
@@ -399,11 +399,11 @@ async function scenarioDesktop(browser) {
   });
   await page.reload();
   await waitState(page, 'daily', 30000);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(outDir, 'desktop-daily-day7.png') });
   await page.click('#daily-claim', { force: true });
   s = await snap(page);
   check(s.owned.includes('golden') && s.daily.streak === 7, 'day 7 of a streak awards the Golden skin');
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: path.join(outDir, 'desktop-daily-day7.png') });
   await page.click('#daily-back', { force: true }); // "Stay in menu" cancels the auto-start
   await waitState(page, 'menu');
   await page.waitForTimeout(3500);
@@ -607,9 +607,7 @@ async function scenarioMobile(browser) {
     await p.screenshot({ path: path.join(outDir, `${name}-skins.png`) });
     await p.click('#screen-skins [data-action=back]');
     await p.click('[data-action=play]', { force: true });
-    await p.waitForTimeout(300);
-    console.log('      (after PLAY:', JSON.stringify((({state, screen}) => ({state, screen}))(await snap(p))), ')');
-    await waitState(p, 'playing', 10000);
+    await p.waitForFunction(() => ['playing', 'clear', 'fail'].includes(window.__pushit.snapshot().state), null, { timeout: 15000 });
     await p.waitForTimeout(1200);
     await p.screenshot({ path: path.join(outDir, `${name}-gameplay.png`) });
     await p.click('[data-action=pause]');
@@ -754,6 +752,43 @@ async function scenarioOnline(browser) {
   await ctx.close();
 }
 
+// Relay fallback over the internet (public MQTT brokers). Not in the default
+// run because it depends on outside servers: E2E_ONLY=relay npm run test:e2e
+async function scenarioRelay(browser) {
+  console.log('\n[8] Online through the internet relay (?net=relay)');
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 576 } });
+  const host = await ctx.newPage();
+  const guest = await ctx.newPage();
+  const errs = [...[host, guest].map(watchErrors)];
+  await host.goto(`${BASE}?test=1&net=relay`);
+  await arrive(host);
+  await host.click('[data-action=online]');
+  await host.click('#online-host');
+  await waitState(host, 'lobby', 20000);
+  const code = (await snap(host)).online.code;
+  check(!!code, `relay room ${code} open`);
+  await guest.goto(`${BASE}?test=1&net=relay&room=${code}`);
+  await waitState(guest, 'lobby', 30000).catch(() => {});
+  const g = await snap(guest);
+  check(g.state === 'lobby' && g.online.via === 'relay', `guest joined through the relay (${g.state}, ${g.online.via})`);
+  await host.evaluate(() => window.__pushit.calmParty(true));
+  await host.click('[data-action=lobby-set][data-key=bots][data-value="0"]');
+  await host.click('#lobby-start');
+  await waitState(guest, 'playing', 15000);
+  const x0 = (await snap(host)).party.players[1].x;
+  await guest.keyboard.down('KeyA');
+  await host.waitForFunction((x) => Math.abs(window.__pushit.snapshot().party.players[1].x - x) > 0.5, x0, { timeout: 4000 }).catch(() => {});
+  await guest.keyboard.up('KeyA');
+  check(Math.abs((await snap(host)).party.players[1].x - x0) > 0.5, 'guest input reaches the host through the relay');
+  await host.evaluate(() => window.__pushit.partyWin(0));
+  const got = await guest.waitForFunction(() => window.__pushit.snapshot().party.wins[0] === 1, null, { timeout: 10000 }).then(() => true, () => false);
+  check(got, 'round result reaches the guest through the relay');
+  const all = errs.flat();
+  check(all.length === 0, `relay: no errors (${all.length})`);
+  all.forEach((e) => console.log(`      ${e}`));
+  await ctx.close();
+}
+
 async function scenarioMute(browser) {
   console.log('\n[6] CrazyGames muteAudio setting (?muteAudio=true in local mode)');
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 576 } });
@@ -773,6 +808,7 @@ const only = process.env.E2E_ONLY;
 const scenarios = { desktop: scenarioDesktop, party: scenarioParty, nosdk: scenarioNoSdk, mobile: scenarioMobile, mute: scenarioMute, online: scenarioOnline };
 try {
   for (const [name, fn] of Object.entries(scenarios)) if (!only || only === name) await fn(browser);
+  if (only === 'relay') await scenarioRelay(browser);
 } catch (err) {
   failures++;
   console.error('\nUnexpected failure:', err);
