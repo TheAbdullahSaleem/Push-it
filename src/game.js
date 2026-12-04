@@ -245,7 +245,7 @@ export class Game {
   // send a new personal best to the world leaderboard (never blocks the game)
   async sendWorldScore(run) {
     const data = this.save.data;
-    if (!worldEnabled() || !(run.score > data.worldBest)) return;
+    if (this.testNoWorld || !worldEnabled() || !(run.score > data.worldBest)) return;
     try {
       const name = (await platform.getUsername()) || data.name || 'Player';
       const key = await submitWorld({ name, score: run.score, level: run.level, kos: run.kos });

@@ -16,7 +16,7 @@
 // on the internet; players always use 'peer'.
 
 import { MqttLink, RELAY_BROKERS } from './relay.js';
-import { getDb, firebaseEnabled, timeout as fbTimeout } from './firebase.js';
+import { useDb, releaseDb, firebaseEnabled, timeout as fbTimeout } from './firebase.js';
 
 export const NET_VERSION = 1;
 export const MAX_PLAYERS = 4;
@@ -313,12 +313,24 @@ export class NetSession {
     };
   }
 
+  // the room holds the database connection from here until fbCleanup()
   async fbHost(code) {
-    const { db, api } = await fbTimeout(getDb(), 8000, 'database');
+    const using = useDb();
+    let fb = null;
+    try {
+      fb = await this.fbHostOpen(code, using);
+    } finally {
+      if (!fb) using.then(() => releaseDb(0), () => {});
+    }
+  }
+
+  async fbHostOpen(code, using) {
+    const { db, api } = await fbTimeout(using, 8000, 'database');
     const room = api.ref(db, `rooms/${code}`);
     const at = (p) => api.child(room, p);
     await fbTimeout(api.set(at('open'), { t: api.serverTimestamp(), v: NET_VERSION }), 8000, 'room');
     api.onDisconnect(room).remove();
+    if (this.closed) throw new Error('closed');
     const fb = { api, db, room, at, offs: [], host: true };
     this.fb = fb;
     const connFor = (f) => {
@@ -356,6 +368,7 @@ export class NetSession {
       if (c) c.fire('close');
       for (const p of [`c/${f}`, `in/${f}`, `gone/${f}`]) api.remove(at(p));
     }));
+    return fb;
   }
 
   fbBroadcast(msg) {
@@ -371,7 +384,17 @@ export class NetSession {
   }
 
   async fbJoin(code) {
-    const { db, api } = await fbTimeout(getDb(), 8000, 'database');
+    const using = useDb();
+    let held = false; // once this.fb is set, fbCleanup() gives the connection back
+    try {
+      await this.fbJoinOpen(code, using, () => (held = true));
+    } finally {
+      if (!held) using.then(() => releaseDb(0), () => {});
+    }
+  }
+
+  async fbJoinOpen(code, using, hold) {
+    const { db, api } = await fbTimeout(using, 8000, 'database');
     const room = api.ref(db, `rooms/${code}`);
     const at = (p) => api.child(room, p);
     const open = await fbTimeout(api.get(at('open')), 8000, 'room');
@@ -379,6 +402,7 @@ export class NetSession {
     const me = api.push(at('h')).key; // a unique, time-ordered id
     const fb = { api, db, room, at, offs: [], host: false, me };
     this.fb = fb;
+    hold();
     const conn = this.fbConn(
       (m) => (m && m.t === 'in' ? api.set(at(`in/${me}`), m) : api.push(at('h'), { k: 'msg', f: me, m })),
       () => api.set(at(`gone/${me}`), true),
@@ -430,6 +454,7 @@ export class NetSession {
     } catch (_) {
       /* ignore */
     }
+    releaseDb(); // closes the connection once no room uses it
   }
 
   // ---------------- PeerJS transport ----------------

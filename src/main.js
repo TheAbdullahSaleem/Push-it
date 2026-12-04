@@ -177,6 +177,8 @@ async function boot() {
   };
   if (params.has('test')) {
     // test-only helpers (never used by the game itself)
+    // automated runs must not fill the real World leaderboard
+    game.testNoWorld = true;
     // endless run starting at level n
     window.__pushit.jumpToLevel = (n) => {
       game.save.data.seenHowTo = true;
