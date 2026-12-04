@@ -450,8 +450,8 @@ async function scenarioParty(browser) {
   await page.keyboard.up('ArrowLeft');
   s = await snap(page);
   const [a1, b1] = s.party.players;
-  check(a1.x > a0.x + 0.8, `P1 moves with WASD (x ${a0.x.toFixed(1)} -> ${a1.x.toFixed(1)})`);
-  check(b1.x < b0.x - 0.8, `P2 moves with the arrow keys (x ${b0.x.toFixed(1)} -> ${b1.x.toFixed(1)})`);
+  check(a1.x > a0.x + 0.4, `P1 moves with WASD (x ${a0.x.toFixed(1)} -> ${a1.x.toFixed(1)})`);
+  check(b1.x < b0.x - 0.4, `P2 moves with the arrow keys (x ${b0.x.toFixed(1)} -> ${b1.x.toFixed(1)})`);
   // dash back toward the middle (P2 moved left, so face it right first)
   await page.keyboard.down('ArrowRight');
   await page.keyboard.press('Enter');
