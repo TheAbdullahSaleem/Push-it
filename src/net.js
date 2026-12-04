@@ -7,15 +7,23 @@
 // The host runs the real match; joiners send their stick + dash input and draw
 // what the host sends back.
 //
+// When a direct link fails (mobile data, strict routers), players are joined
+// through a relay instead: a free public message broker over a secure
+// WebSocket (see relay.js). The host listens on both, so either works.
+//
 // A second transport, 'local', connects tabs of the same browser through a
 // BroadcastChannel. The automated browser tests use it so they do not depend
 // on the internet; players always use 'peer'.
+
+import { MqttLink, RELAY_BROKERS } from './relay.js';
 
 export const NET_VERSION = 1;
 export const MAX_PLAYERS = 4;
 const ID_PREFIX = 'pushit3d-room-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const JOIN_TIMEOUT_MS = 15000;
+const DIRECT_TIMEOUT_MS = 8000; // then fall back to the relay
+const RELAY_PREFIX = 'pushit3d/v1/';
 
 export function makeRoomCode(rnd = Math.random) {
   let s = '';
@@ -47,6 +55,9 @@ export class NetSession {
     this.onPeerLeave = () => {};
     this.onMessage = () => {};
     this.onClosed = () => {};
+    this.onStatus = () => {};
+    this.links = []; // relay connections
+    this.via = null; // joiner: 'direct' | 'relay'
   }
 
   // ---------------- host ----------------
@@ -55,14 +66,27 @@ export class NetSession {
     this.role = 'host';
     for (let attempt = 0; attempt < 4; attempt++) {
       const code = makeRoomCode();
-      try {
-        if (this.transport === 'local') await this.localOpen(code);
-        else await this.peerOpen(ID_PREFIX + code);
+      if (this.transport === 'local') {
+        await this.localOpen(code);
         this.code = code;
         return code;
-      } catch (err) {
-        if (err.code !== 'taken') throw err;
       }
+      let direct = false;
+      let directErr = null;
+      if (this.transport !== 'relay') {
+        try {
+          await this.peerOpen(ID_PREFIX + code);
+          direct = true;
+        } catch (err) {
+          if (err.code === 'taken') continue;
+          directErr = err;
+          this.destroyPeer();
+        }
+      }
+      const relays = await this.relayHost(code);
+      if (!direct && relays === 0) throw directErr || netError('server', 'Could not reach the online service. Check your connection and try again.');
+      this.code = code;
+      return code;
     }
     throw netError('server', 'Could not create a room. Please try again.');
   }
@@ -72,6 +96,29 @@ export class NetSession {
     this.role = 'client';
     this.code = code;
     if (this.transport === 'local') return this.localJoin(code);
+    let directErr = null;
+    if (this.transport !== 'relay') {
+      try {
+        await withTimeout(this.peerJoin(code), DIRECT_TIMEOUT_MS, () => netError('timeout', 'Could not reach that room.'));
+        this.via = 'direct';
+        return undefined;
+      } catch (err) {
+        directErr = err;
+        this.pendingJoinReject = null;
+        this.destroyPeer();
+      }
+      this.onStatus('Trying another way to connect...');
+    }
+    try {
+      await this.relayJoin(code);
+      this.via = 'relay';
+      return undefined;
+    } catch (err) {
+      throw directErr && directErr.code !== 'timeout' && directErr.code !== 'notfound' ? directErr : err;
+    }
+  }
+
+  async peerJoin(code) {
     await this.peerOpen(null);
     return new Promise((resolve, reject) => {
       const conn = this.peer.connect(ID_PREFIX + code, { reliable: true, serialization: 'json' });
@@ -101,7 +148,15 @@ export class NetSession {
   }
 
   broadcast(msg) {
-    for (const id of this.conns.keys()) this.send(id, msg);
+    // relay joiners share one "everyone" topic per relay: send once each
+    const sent = new Set();
+    for (const [id, c] of this.conns) {
+      if (c.link) {
+        if (sent.has(c.link)) continue;
+        sent.add(c.link);
+        c.link.publish(`${RELAY_PREFIX}${this.code}/all`, { k: 'msg', m: msg });
+      } else this.send(id, msg);
+    }
   }
 
   drop(id) {
@@ -119,17 +174,103 @@ export class NetSession {
     if (this.closed) return;
     this.closed = true;
     for (const id of [...this.conns.keys()]) this.drop(id);
-    if (this.peer) {
-      try {
-        this.peer.destroy();
-      } catch (_) {
-        /* ignore */
-      }
-    }
+    this.destroyPeer();
+    for (const l of this.links) l.close();
+    this.links = [];
     if (this.channel) {
       this.channel.postMessage({ kind: 'gone', from: this.selfId });
       this.channel.close();
     }
+  }
+
+  destroyPeer() {
+    if (!this.peer) return;
+    try {
+      this.peer.destroy();
+    } catch (_) {
+      /* ignore */
+    }
+    this.peer = null;
+  }
+
+  // ---------------- relay transport ----------------
+  // Topics: <room>/h to the host, <room>/c/<id> to one joiner, <room>/all to every joiner.
+  relayConn(link, sendTopic, closeTopic, from) {
+    const handlers = {};
+    return {
+      link: from ? null : link, // host-side conns are grouped for broadcast
+      send: (m) => link.publish(sendTopic, from ? { k: 'msg', f: from, m } : { k: 'msg', m }),
+      close: () => link.publish(closeTopic, from ? { k: 'close', f: from } : { k: 'close' }),
+      on: (ev, fn) => {
+        handlers[ev] = fn;
+      },
+      fire: (ev, arg) => handlers[ev] && handlers[ev](arg),
+    };
+  }
+
+  /** Host: listen on every relay. Resolves with how many are open. */
+  async relayHost(code) {
+    const room = `${RELAY_PREFIX}${code}`;
+    const results = await Promise.allSettled(RELAY_BROKERS.map(async (url) => {
+      const link = new MqttLink(url);
+      await link.connect();
+      await link.subscribe(`${room}/h`);
+      link.onMessage = (topic, msg) => {
+        if (this.closed || typeof msg.f !== 'string' || msg.f.length > 40) return;
+        const id = `r:${msg.f}`;
+        if (msg.k === 'connect') {
+          if (this.conns.has(id)) return;
+          link.publish(`${room}/c/${msg.f}`, { k: 'accept' });
+          const conn = this.relayConn(link, `${room}/c/${msg.f}`, `${room}/c/${msg.f}`, null);
+          conn.link = link;
+          this.attach(id, conn);
+        } else {
+          const c = this.conns.get(id);
+          if (c && msg.k === 'msg') c.fire('data', msg.m);
+          else if (c && msg.k === 'close') c.fire('close');
+        }
+      };
+      link.onClose = () => {
+        for (const [id, c] of [...this.conns]) if (c.link === link) c.fire('close');
+        this.links = this.links.filter((l) => l !== link);
+      };
+      this.links.push(link);
+    }));
+    return results.filter((r) => r.status === 'fulfilled').length;
+  }
+
+  /** Joiner: try each relay until the host answers. */
+  async relayJoin(code) {
+    const room = `${RELAY_PREFIX}${code}`;
+    const me = Math.random().toString(36).slice(2, 12);
+    for (const url of RELAY_BROKERS) {
+      if (this.closed) break;
+      const link = new MqttLink(url);
+      try {
+        await link.connect();
+        await link.subscribe(`${room}/c/${me}`);
+        await link.subscribe(`${room}/all`);
+        const conn = this.relayConn(link, `${room}/h`, `${room}/h`, me);
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(netError('notfound', 'Room not found. Check the code - the host may have left.')), 5000);
+          link.onMessage = (topic, msg) => {
+            if (msg.k === 'accept' && timer) {
+              clearTimeout(timer);
+              resolve();
+            } else if (msg.k === 'msg') conn.fire('data', msg.m);
+            else if (msg.k === 'close' && topic.endsWith(`/c/${me}`)) conn.fire('close');
+          };
+          link.publish(`${room}/h`, { k: 'connect', f: me });
+        });
+        link.onClose = () => conn.fire('close');
+        this.links.push(link);
+        this.attach('host', conn);
+        return;
+      } catch (err) {
+        link.close();
+      }
+    }
+    throw netError('notfound', 'Room not found. Check the code - the host may have left.');
   }
 
   // ---------------- PeerJS transport ----------------
@@ -259,6 +400,19 @@ export class NetSession {
     const c = id && this.conns.get(id);
     if (c) c.fire('close');
   }
+}
+
+function withTimeout(promise, ms, makeErr) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(makeErr()), ms);
+    promise.then((v) => {
+      clearTimeout(t);
+      resolve(v);
+    }, (e) => {
+      clearTimeout(t);
+      reject(e);
+    });
+  });
 }
 
 function netError(code, message) {

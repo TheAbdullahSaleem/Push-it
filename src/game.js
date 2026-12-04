@@ -158,6 +158,7 @@ export class Game {
     this.ui.partyLabels(null);
     this.ui.clearBanner();
     this.ui.hideHint();
+    this.ui.hideCoach();
     this.ui.clearPopups();
     this.audio.duck(false);
     if (!this.attractSim || this.r.sim !== this.attractSim) {
@@ -173,10 +174,10 @@ export class Game {
     this.ui.updateMenuStats(this.save.stats, this.totalStars());
     this.ui.show('menu');
     this.refreshMeta();
-    // once per session, returning players are greeted by their daily reward
+    // once per session, every player is greeted by their daily reward
     if (!this.dailyShown) {
       this.dailyShown = true;
-      if (this.save.data.seenHowTo && dailyStatus(this.save.data, dayKey()).canClaim) this.openDaily();
+      if (dailyStatus(this.save.data, dayKey()).canClaim) this.openDaily();
     }
   }
 
@@ -187,6 +188,18 @@ export class Game {
     this.ui.setCoins(data.coins);
     this.ui.setBadges(dailyStatus(data, dayKey()).canClaim, missionsClaimable(data));
     this.ui.setPlaySub(`Level ${this.nextMapLevel()}`);
+    const { rows, bonus } = this.missionView();
+    this.ui.renderMenuMissions(rows, bonus, timeToReset());
+  }
+
+  missionView() {
+    const ms = this.save.data.missions;
+    const rows = ms.list.map((m) => {
+      const def = missionDef(m.id);
+      return { text: def.text, target: def.target, reward: def.reward, progress: m.progress, claimed: m.claimed, done: m.progress >= def.target };
+    });
+    const all = ms.list.length > 0 && ms.list.every((m) => m.claimed);
+    return { rows, bonus: { claimed: ms.bonusClaimed, ready: all && !ms.bonusClaimed, coins: MISSION_BONUS } };
   }
 
   // ======================= leaderboard =======================
@@ -223,6 +236,7 @@ export class Game {
       goldenOwned: data.owned.includes('golden') && !justWonSkin,
       note,
       reset: timeToReset(),
+      playLabel: `Claim & Play Level ${this.nextMapLevel()}!`,
     });
   }
 
@@ -237,7 +251,15 @@ export class Game {
       ? `Day ${r.day}: you won the Golden skin and ${r.coins} coins! Equip it in Skins.`
       : `Day ${r.day}: +${r.coins} coins! Come back tomorrow for more.`;
     this.renderDaily(note, !!r.skin);
+    this.ui.dailyCelebrate();
     this.refreshMeta();
+    // straight into the next level once the coins land
+    const n = this.nextMapLevel();
+    const wait = r.skin ? 3200 : 1900;
+    this.ui.dailyGo(`Starting Level ${n}...`, wait);
+    this.later(() => {
+      if (this.state === 'daily') this.playFromMap(n);
+    }, wait);
     if (r.skin && !this.happyUsed) {
       this.happyUsed = true;
       platform.happytime();
@@ -253,13 +275,8 @@ export class Game {
   }
 
   renderMissions() {
-    const ms = this.save.data.missions;
-    const rows = ms.list.map((m) => {
-      const def = missionDef(m.id);
-      return { text: def.text, target: def.target, reward: def.reward, progress: m.progress, claimed: m.claimed, done: m.progress >= def.target };
-    });
-    const all = ms.list.length > 0 && ms.list.every((m) => m.claimed);
-    this.ui.renderMissions(rows, { claimed: ms.bonusClaimed, ready: all && !ms.bonusClaimed, coins: MISSION_BONUS }, timeToReset());
+    const { rows, bonus } = this.missionView();
+    this.ui.renderMissions(rows, bonus, timeToReset());
   }
 
   claimMissionAt(i) {
@@ -419,9 +436,9 @@ export class Game {
   }
 
   onPlay() {
+    // a brand-new player goes straight into level 1 (a 4-second coach explains it)
     if (!this.save.data.seenHowTo) {
-      this.howtoThenPlay = true;
-      this.openScreen('howto');
+      this.startCampaignLevel(1);
       return;
     }
     this.openMap();
@@ -435,7 +452,7 @@ export class Game {
     const c = this.campaign;
     const fresh = this.freshUnlock;
     this.freshUnlock = 0;
-    this.ui.buildMap(this.mapLevels, c, fresh, (n) => this.pickMapLevel(n));
+    this.ui.buildMap(this.mapLevels, c, fresh, (n) => this.pickMapLevel(n), getSkin(this.save.data.skin).color);
     this.ui.setMapHeader(this.totalStars(), CAMPAIGN_LEVELS * 3, this.nextMapLevel());
     this.ui.setChest(chestProgress(this.totalStars(), this.save.data.chests));
     this.ui.setCoins(this.save.data.coins);
@@ -576,16 +593,42 @@ export class Game {
     this.acc = 0;
     this.audio.duck(false);
     this.audio.playSong(THEMES[level.theme].music);
-    this.ui.showBanner(`LEVEL ${n}`, { sub: level.themeName });
+    const rivals = level.bots === 1 ? '1 rival' : `${level.bots} rivals`;
+    this.ui.showBanner(`LEVEL ${n}`, { sub: `${level.themeName}  ·  Knock out ${rivals}`, intro: `#${THEMES[level.theme].accent.toString(16).padStart(6, '0')}` });
     platform.gameplayStart();
 
+    this.ui.hideCoach();
+    if (!this.save.data.seenHowTo) {
+      // first ever level: a 4.5-second coach instead of a how-to page
+      this.save.data.seenHowTo = true;
+      this.save.save();
+      this.later(() => this.ui.showCoach(this.coachSteps(), 1500), 400);
+      return;
+    }
     const hint = this.hintFor(level);
     if (hint) this.later(() => this.ui.showHint(hint, 5500), 700);
-    if (n === 1) {
-      this.later(() => {
-        if (this.state === 'playing' && this.run && this.run.level === 1) this.ui.showHint('Dash into your rival to knock it off the edge!', 5000);
-      }, 9500);
-    }
+  }
+
+  coachSteps() {
+    const touch = this.touchMode;
+    const k = (s, cls = '') => `<kbd class="kc ${cls}">${s}</kbd>`;
+    return [
+      {
+        icon: touch ? '<span class="coach-stick"><i></i></span>' : `<span class="kc-grid"><span></span>${k('W')}<span></span>${k('A')}${k('S')}${k('D')}</span>`,
+        title: 'MOVE',
+        text: touch ? 'Drag on the left side of the screen' : 'WASD or the arrow keys',
+      },
+      {
+        icon: touch ? '<span class="coach-dash">DASH</span>' : k('SPACE', 'wide'),
+        title: 'DASH-SMASH',
+        text: touch ? 'Tap DASH to slam into rivals' : 'Press Space to slam into rivals',
+      },
+      {
+        icon: '<span class="coach-goal">&#10140;</span>',
+        title: 'PUSH THEM OFF!',
+        text: 'Knock every rival off the edge to win',
+      },
+    ];
   }
 
   // explain each mechanic the first time it appears
@@ -647,6 +690,7 @@ export class Game {
     else if (this.run && this.run.mode === 'campaign') this.ui.setPauseLabels('Restart Level', 'Level Map');
     else this.ui.setPauseLabels('Restart Run', 'Main Menu');
     this.ui.show('pause');
+    this.ui.hideCoach();
     this.ui.setTouch(false);
     this.audio.duck(true);
     // CrazyGames handles tab switches itself, so only report real pauses
@@ -1114,6 +1158,7 @@ export class Game {
       this.stepSim(this.sim, dt, null, false);
     }
     this.online.tick(dt);
+    if (document.hidden) return; // stepping in the background: nothing to draw
     if (this.r.sim) this.r.update(dt);
     this.updatePartyLabels();
     this.r.render(dt);

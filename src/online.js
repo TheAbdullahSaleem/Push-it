@@ -45,7 +45,9 @@ export class Online {
     this.lastSent = '';
     this.lockedName = null; // CrazyGames username, when signed in
     // automated tests connect tabs of one browser instead of using the internet
-    this.transport = new URLSearchParams(window.location.search).get('net') === 'local' ? 'local' : 'peer';
+    // (?net=relay forces the relay fallback, for testing it)
+    const net = new URLSearchParams(window.location.search).get('net');
+    this.transport = net === 'local' || net === 'relay' ? net : 'peer';
     this.bindUi();
   }
 
@@ -183,6 +185,7 @@ export class Online {
     this.busy = true;
     this.status(`Joining room ${code}...`);
     const s = new NetSession(this.transport);
+    s.onStatus = (text) => this.status(text);
     try {
       await s.join(code);
       if (g.state !== 'online') throw Object.assign(new Error(''), { code: 'cancelled' });
@@ -550,7 +553,8 @@ export class Online {
     if (dash) this.dashCount++;
     const now = performance.now() / 1000;
     const key = `${x.toFixed(2)},${z.toFixed(2)},${this.dashCount}`;
-    const due = now - this.lastInputSent >= INPUT_INTERVAL;
+    const relay = this.session.via === 'relay';
+    const due = now - this.lastInputSent >= (relay ? 1 / 20 : INPUT_INTERVAL);
     if (dash || (due && (key !== this.lastSent || now - this.lastInputSent > 0.25))) {
       this.session.send('host', { t: 'in', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, d: this.dashCount });
       this.lastInputSent = now;
@@ -642,6 +646,7 @@ export class Online {
       inMatch: this.inMatch,
       players: this.isHost ? this.players.filter((p) => !p.left).map((p) => p.name) : (this.lobby ? this.lobby.players.map((p) => p.name) : []),
       transport: this.transport,
+      via: this.session ? this.session.via : null,
     };
   }
 }

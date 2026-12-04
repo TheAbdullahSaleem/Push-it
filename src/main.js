@@ -124,6 +124,36 @@ async function boot() {
   if (flags.cover) stageCover(game, renderer);
 
   let last = performance.now();
+  // Browsers stop drawing hidden tabs. An online match must keep running there
+  // (the host's tab runs it for everyone), so a worker timer steps the game.
+  let ticker = null;
+  try {
+    const src = 'let t=0;onmessage=(e)=>{clearInterval(t);if(e.data)t=setInterval(()=>postMessage(0),1000/60)}';
+    ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  } catch (_) {
+    ticker = null;
+  }
+  const backgroundStep = () => {
+    if (!document.hidden || !game.online.active) return;
+    const now = performance.now();
+    if (now - last < 10) return;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    try {
+      game.update(dt);
+    } catch (err) {
+      console.error('[frame]', err);
+    }
+  };
+  let fallbackTimer = 0;
+  if (ticker) ticker.onmessage = backgroundStep;
+  document.addEventListener('visibilitychange', () => {
+    if (ticker) ticker.postMessage(document.hidden ? 1 : 0);
+    else {
+      clearInterval(fallbackTimer);
+      if (document.hidden) fallbackTimer = setInterval(backgroundStep, 1000 / 60);
+    }
+  });
   const frame = (now) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;

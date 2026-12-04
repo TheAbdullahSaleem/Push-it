@@ -15,6 +15,9 @@ export function starsHtml(n, cls = '') {
   return h;
 }
 
+const GOLD_BLOB_SVG =
+  '<svg class="gold-blob" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="gbg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff8d0"/><stop offset=".45" stop-color="#ffd23f"/><stop offset="1" stop-color="#b8860b"/></radialGradient></defs><path d="M28 24l9 14 13-18 13 18 9-14-3 20H31z" fill="#ffb300" stroke="#8a5a00" stroke-width="2.5" stroke-linejoin="round"/><circle cx="50" cy="20" r="3.5" fill="#ff4d8d"/><ellipse cx="50" cy="67" rx="34" ry="27" fill="url(#gbg)" stroke="#a87400" stroke-width="2"/><ellipse cx="40" cy="63" rx="4.5" ry="6" fill="#2b1b00"/><ellipse cx="60" cy="63" rx="4.5" ry="6" fill="#2b1b00"/><circle cx="41.5" cy="61" r="1.5" fill="#fff"/><circle cx="61.5" cy="61" r="1.5" fill="#fff"/><path d="M43 75q7 6 14 0" stroke="#2b1b00" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+
 const LOCK_SVG =
   '<svg viewBox="0 0 24 24" width="40%" height="40%"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>';
 
@@ -153,32 +156,159 @@ export class UI {
     $('chest-text').innerHTML = `Star chest: ${have} / ${next} &#9733;`;
   }
 
-  renderDaily(rewards, status, { goldenOwned, note, reset }) {
+  renderDaily(rewards, status, { goldenOwned, note, reset, playLabel = 'Claim & Play!' }) {
     const grid = $('daily-grid');
     grid.innerHTML = '';
     rewards.forEach((r, i) => {
       const tile = document.createElement('div');
       tile.className = 'daily-tile';
-      if (r.skin) tile.classList.add('big');
+      tile.style.animationDelay = `${i * 0.05}s`;
       const claimedToday = !status.canClaim && i === status.index;
       if (i < status.index || claimedToday) tile.classList.add('claimed');
       else if (i === status.index && status.canClaim) tile.classList.add('today');
+      if (claimedToday) tile.classList.add('just');
       const skinPrize = r.skin && !goldenOwned;
-      const prize = skinPrize
-        ? '<span class="daily-skin"></span><b>Golden skin</b>'
-        : `<i class="coin big"></i><b>${(r.skin ? r.altCoins : r.coins).toLocaleString('en-US')}</b>`;
-      tile.innerHTML = `<span class="daily-day">Day ${i + 1}</span>${prize}${r.skin && skinPrize ? `<small>+${r.coins} coins</small>` : ''}<span class="daily-check">&#10003;</span>`;
+      let body;
+      if (r.skin) {
+        tile.classList.add('day7');
+        body = skinPrize
+          ? `${GOLD_BLOB_SVG}<b class="daily-amt">Golden Skin</b><small>+${r.coins} coins</small>`
+          : `<div class="coin-pile p3"><i></i><i></i><i></i><i></i></div><b class="daily-amt">+${r.altCoins}</b>`;
+      } else {
+        const pile = i < 2 ? 1 : i < 4 ? 2 : 3;
+        body = `<div class="coin-pile p${pile}">${'<i></i>'.repeat(pile)}</div><b class="daily-amt">+${r.coins}</b>`;
+      }
+      tile.innerHTML = `<span class="daily-day">${r.skin ? 'Day 7 &middot; Jackpot' : `Day ${i + 1}`}</span>${body}<span class="daily-check" aria-label="claimed">&#10003;</span><span class="today-tag">Today</span>`;
       grid.appendChild(tile);
     });
     const claim = $('daily-claim');
     claim.hidden = !status.canClaim;
+    claim.textContent = playLabel;
     claim.toggleAttribute('data-primary', status.canClaim);
-    $('daily-back').toggleAttribute('data-primary', !status.canClaim);
-    $('daily-back').classList.toggle('btn-primary', !status.canClaim);
+    const back = $('daily-back');
+    back.toggleAttribute('data-primary', !status.canClaim);
+    back.classList.toggle('btn-primary', !status.canClaim);
+    back.textContent = status.canClaim ? 'Later' : 'Back';
+    $('daily-go').hidden = true;
+    const streak = status.canClaim ? status.streak : status.streak;
+    $('daily-streak-n').textContent = String(streak);
+    $('daily-streak').title = `${streak}-day streak`;
     $('daily-note').textContent = note || (status.canClaim ? '' : `Next reward in ${reset}`);
-    $('daily-sub').textContent = status.streak > 0 || !status.canClaim
-      ? `Streak: ${status.canClaim ? status.streak : status.streak} day${status.streak === 1 ? '' : 's'}. Miss a day and it starts again!`
+    $('daily-sub').textContent = streak > 0
+      ? `${streak}-day streak! Come back tomorrow to keep it going.`
       : 'Come back every day. Day 7 gives the exclusive Golden skin!';
+  }
+
+  // coins fly from today's tile into the coin counter
+  dailyCelebrate() {
+    const tile = document.querySelector('.daily-tile.just') || document.querySelector('.daily-tile.today');
+    const pill = $('daily-coins');
+    if (!tile || !pill) return;
+    tile.classList.add('burst');
+    const a = tile.getBoundingClientRect();
+    const b = pill.getBoundingClientRect();
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const n = reduce ? 0 : 10;
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i');
+      c.className = 'coin fly-coin';
+      const x0 = a.left + a.width / 2;
+      const y0 = a.top + a.height / 2;
+      c.style.left = `${x0}px`;
+      c.style.top = `${y0}px`;
+      document.body.appendChild(c);
+      const dx = b.left + 14 - x0;
+      const dy = b.top + b.height / 2 - y0;
+      const sx = (Math.random() - 0.5) * 140;
+      const sy = -40 - Math.random() * 70;
+      c.animate([
+        { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 },
+        { transform: `translate(calc(-50% + ${sx}px), calc(-50% + ${sy}px)) scale(1.3)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.8)`, opacity: 1 },
+      ], { duration: 750 + i * 45, easing: 'cubic-bezier(0.5, 0, 0.6, 1)', delay: i * 35 }).onfinish = () => c.remove();
+    }
+    setTimeout(() => {
+      pill.classList.remove('bump');
+      void pill.offsetWidth;
+      pill.classList.add('bump');
+    }, 800);
+  }
+
+  // "Starting Level N..." bar after claiming
+  dailyGo(text, ms) {
+    $('daily-claim').hidden = true;
+    $('daily-back').textContent = 'Stay in menu';
+    $('daily-back').classList.remove('btn-primary');
+    $('daily-go-text').textContent = text;
+    const fill = $('daily-go-fill');
+    fill.style.transition = 'none';
+    fill.style.width = '0%';
+    $('daily-go').hidden = false;
+    void fill.offsetWidth;
+    fill.style.transition = `width ${ms}ms linear`;
+    fill.style.width = '100%';
+  }
+
+  // ---------------- home page missions card ----------------
+  renderMenuMissions(rows, bonus, reset) {
+    const list = $('mm-list');
+    list.innerHTML = '';
+    rows.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = `mm-row${r.claimed ? ' claimed' : r.done ? ' done' : ''}`;
+      const text = document.createElement('div');
+      text.className = 'mm-text';
+      text.textContent = r.text;
+      const bar = document.createElement('div');
+      bar.className = 'progress mm-bar';
+      bar.innerHTML = `<div class="progress-fill" style="width:${Math.round((r.progress / r.target) * 100)}%"></div>`;
+      const right = document.createElement('div');
+      right.className = 'mm-right';
+      if (r.claimed) right.innerHTML = '<span class="mm-check">&#10003;</span>';
+      else if (r.done) right.innerHTML = `<button class="btn btn-primary btn-small mm-claim" data-action="mission-claim" data-index="${i}"><i class="coin"></i>${r.reward}</button>`;
+      else right.innerHTML = `<span class="mm-count">${r.progress}/${r.target}</span><span class="mm-reward"><i class="coin"></i>${r.reward}</span>`;
+      row.append(text, right, bar);
+      list.appendChild(row);
+    });
+    const b = $('mm-bonus');
+    if (bonus.claimed) b.innerHTML = '<span>All done today! &#10003;</span>';
+    else if (bonus.ready) b.innerHTML = `<button class="btn btn-primary btn-small" data-action="mission-bonus">Claim bonus <i class="coin"></i>${bonus.coins}</button>`;
+    else b.innerHTML = `<span>Finish all 3: bonus <i class="coin"></i>${bonus.coins}</span>`;
+    $('mm-reset').textContent = `New in ${reset}`;
+  }
+
+  // ---------------- quick tutorial ----------------
+  // steps: [{icon (html), title, text}], shown one after another
+  showCoach(steps, stepMs = 1500) {
+    const el = $('coach');
+    const dots = $('coach-dots');
+    dots.innerHTML = steps.map(() => '<i></i>').join('');
+    let i = 0;
+    const show = () => {
+      if (i >= steps.length) {
+        this.hideCoach();
+        return;
+      }
+      const s = steps[i];
+      $('coach-icon').innerHTML = s.icon;
+      $('coach-title').textContent = s.title;
+      $('coach-text').textContent = s.text;
+      [...dots.children].forEach((d, k) => d.classList.toggle('on', k <= i));
+      const card = $('coach-card');
+      card.classList.remove('in');
+      void card.offsetWidth;
+      card.classList.add('in');
+      i++;
+      this.coachTimer = setTimeout(show, stepMs);
+    };
+    clearTimeout(this.coachTimer);
+    el.hidden = false;
+    show();
+  }
+
+  hideCoach() {
+    clearTimeout(this.coachTimer);
+    $('coach').hidden = true;
   }
 
   renderMissions(rows, bonus, reset) {
@@ -211,9 +341,10 @@ export class UI {
    * @param {number} fresh      a level that just opened (animated), or 0
    * @param {(n:number)=>void} onPick
    */
-  buildMap(levels, campaign, fresh, onPick) {
+  buildMap(levels, campaign, fresh, onPick, meColor = 0xff6b6b) {
     const path = $('map-path');
     path.innerHTML = '';
+    this.worldNo = 0;
     const N = levels.length;
     const gap = 92;
     const pad = 80;
@@ -238,7 +369,9 @@ export class UI {
       // world name at the start of the band, on the side away from the path
       const label = document.createElement('div');
       label.className = 'map-band-label';
-      label.textContent = t.name;
+      label.style.setProperty('--acc', hex(t.accent));
+      label.innerHTML = `<small>World ${this.worldNo = (this.worldNo || 0) + 1}</small>`;
+      label.appendChild(document.createTextNode(t.name));
       label.style.bottom = `${bottom + 8}px`;
       label.style.left = posX(start) > 50 ? '15%' : '85%';
       path.appendChild(label);
@@ -247,7 +380,7 @@ export class UI {
 
     // dotted trail between levels
     for (let i = 0; i < N - 1; i++) {
-      for (const k of [0.25, 0.5, 0.75]) {
+      for (const k of [0.2, 0.4, 0.6, 0.8]) {
         const d = document.createElement('div');
         d.className = `map-dot${i + 1 < campaign.unlocked ? ' done' : ''}`;
         d.style.left = `${posX(i) + (posX(i + 1) - posX(i)) * k}%`;
@@ -282,6 +415,16 @@ export class UI {
       node.addEventListener('click', () => onPick(n));
       path.appendChild(node);
     }
+
+    // you are here: a little blob in your skin colour bouncing over the next level
+    const next = Math.min(N, Math.max(1, levels.findIndex((_, i) => i + 1 <= campaign.unlocked && !campaign.stars[i]) + 1 || campaign.unlocked));
+    const me = document.createElement('div');
+    me.className = 'map-me';
+    me.style.left = `${posX(next - 1)}%`;
+    me.style.bottom = `${posY(next - 1) + 34}px`;
+    me.style.setProperty('--me', hex(meColor));
+    me.innerHTML = '<span class="map-me-blob"><i></i><i></i></span><span class="map-me-tag">YOU</span>';
+    path.appendChild(me);
     this.mapGeom = { height, posY };
   }
 
@@ -300,10 +443,22 @@ export class UI {
   }
 
   showLevelPop({ n, level, open, stars, features }) {
+    const t = THEMES[level.theme];
     $('pop-title').textContent = `Level ${n}`;
     $('pop-world').textContent = level.themeName;
-    $('pop-world').style.background = hex(THEMES[level.theme].skyTop);
+    $('pop-head').style.background = `linear-gradient(160deg, ${hex(t.skyTop)}, ${hex(t.skyBottom)})`;
+    $('pop-head').style.setProperty('--acc', hex(t.accent));
     $('pop-stars').innerHTML = starsHtml(open ? stars : 0, 'still');
+    const goals = $('pop-goals');
+    goals.innerHTML = '';
+    goals.hidden = !open;
+    [['Clear the level', 1], ['Lose at most 1 life', 2], ['Lose no lives', 3]].forEach(([text, k]) => {
+      const li = document.createElement('li');
+      li.className = stars >= k ? 'got' : '';
+      li.innerHTML = `<span class="pg-stars">${'&#9733;'.repeat(k)}</span>`;
+      li.appendChild(document.createTextNode(text));
+      goals.appendChild(li);
+    });
     const ul = $('pop-features');
     ul.innerHTML = '';
     const items = open ? features : [`Beat level ${n - 1} to open this level`];
@@ -314,6 +469,7 @@ export class UI {
     }
     const play = $('pop-play');
     play.hidden = !open;
+    play.textContent = stars > 0 ? (stars < 3 ? 'Play for 3 stars' : 'Play again') : 'Play';
     play.dataset.level = String(n);
     $('level-pop').hidden = false;
   }
@@ -699,10 +855,12 @@ export class UI {
   }
 
   // ---------------- transient text ----------------
-  showBanner(text, { small = false, sub = '' } = {}) {
+  showBanner(text, { small = false, sub = '', intro = null } = {}) {
     const b = this.banner;
     b.classList.remove('show');
     b.classList.toggle('small', small);
+    b.classList.toggle('intro', !!intro);
+    if (intro) b.style.setProperty('--acc', intro);
     b.innerHTML = '';
     b.appendChild(document.createTextNode(text));
     if (sub) {

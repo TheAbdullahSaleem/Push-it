@@ -71,6 +71,15 @@ async function waitState(page, state, timeout = 15000) {
   await page.waitForFunction((s) => window.__pushit && window.__pushit.snapshot().state === s, state, { timeout });
 }
 
+// A fresh visit opens the daily reward first; "Later" goes to the menu.
+async function arrive(page) {
+  await page.waitForFunction(() => window.__pushit && ['menu', 'daily'].includes(window.__pushit.snapshot().state), null, { timeout: 30000 });
+  if ((await snap(page)).state === 'daily') {
+    await page.click('#daily-back', { force: true });
+    await waitState(page, 'menu', 5000);
+  }
+}
+
 // Drive the player toward the nearest rival with real key presses, dash when close.
 async function playFor(page, seconds) {
   const held = new Set();
@@ -127,9 +136,16 @@ async function scenarioDesktop(browser) {
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   await page.goto(`${BASE}?test=1`);
-  await waitState(page, 'menu', 30000);
+  await waitState(page, 'daily', 30000);
   let s = await snap(page);
   check(s.platform === 'local' || s.platform === 'none', `platform detected (${s.platform})`);
+  check(await page.isVisible('#daily-claim'), 'the daily reward opens as soon as a new player arrives');
+  check((await page.locator('.daily-tile').count()) === 7 && (await page.locator('.daily-tile.today').count()) === 1, 'daily calendar shows 7 days with today highlighted');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(outDir, 'desktop-daily.png') });
+  await page.click('#daily-back', { force: true });
+  await waitState(page, 'menu');
+  check(await page.isVisible('#menu-missions') && (await page.locator('#mm-list .mm-row').count()) === 3, 'home page shows today\'s 3 missions');
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(outDir, 'desktop-menu.png') });
 
@@ -164,12 +180,11 @@ async function scenarioDesktop(browser) {
   check((await snap(page)).skin === 'ocean', 'free skin can be equipped');
   await page.click('#screen-skins [data-action=back]');
 
-  // first play shows the tutorial, Enter continues
+  // first play goes straight into level 1 with a short coach
   await page.click('[data-action=play]', { force: true });
-  check((await snap(page)).screen === 'howto', 'first play shows How to Play');
-  await page.waitForTimeout(700); // menus ignore confirm keys for 0.6s after appearing
-  await page.keyboard.press('Enter');
   await waitState(page, 'countdown');
+  await page.waitForFunction(() => !document.getElementById('coach').hidden, null, { timeout: 2000 }).catch(() => {});
+  check(await page.isVisible('#coach'), 'first play shows the quick coach, not a how-to page');
   s = await snap(page);
   check(s.level === 1 && s.lives === 3 && s.mode === 'campaign', 'first play starts map level 1 with 3 lives');
   check(s.inGameplay === true || s.platform === 'none', 'gameplayStart reported on level start');
@@ -328,19 +343,30 @@ async function scenarioDesktop(browser) {
   check(s.stats.gamesPlayed === playedBefore + 2, 'stats persist after reload');
   check(s.campaign.unlocked === 2, 'level map progress persists after reload');
 
-  // returning player: the daily reward greets them
+  // returning player: the daily reward greets them; claiming starts the next level
   await waitState(page, 'daily', 5000).catch(() => {});
   s = await snap(page);
   check(s.state === 'daily' && (await page.isVisible('#daily-claim')), 'daily reward opens for a returning player');
-  await page.screenshot({ path: path.join(outDir, 'desktop-daily.png') });
   const coinsBefore = s.coins;
-  await page.click('#daily-claim');
+  await page.click('#daily-claim', { force: true });
   s = await snap(page);
   check(s.coins === coinsBefore + 50 && s.daily.streak === 1, `claiming day 1 gives 50 coins (${coinsBefore} -> ${s.coins})`);
-  check(!(await page.isVisible('#daily-claim')), 'daily reward can only be claimed once a day');
-  await page.click('#daily-back');
+  check(!(await page.isVisible('#daily-claim')) && (await page.isVisible('#daily-go')), 'after claiming, a bar counts down to the next level');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(outDir, 'desktop-daily-claimed.png') });
+  await waitState(page, 'countdown', 5000);
+  s = await snap(page);
+  check(s.mode === 'campaign' && s.level === 2, `claiming jumps straight into the next level (level ${s.level})`);
+  await page.keyboard.press('KeyP');
+  await page.click('#screen-pause [data-action=quit]', { force: true });
+  await waitState(page, 'map');
+  await page.click('#screen-map [data-action=back]');
   await waitState(page, 'menu');
   check(await page.isHidden('#daily-dot'), 'daily dot clears after claiming');
+  await page.click('[data-action=daily]');
+  check(!(await page.isVisible('#daily-claim')), 'daily reward can only be claimed once a day');
+  await page.click('#daily-back', { force: true });
+  await waitState(page, 'menu');
 
   // daily missions
   await page.click('[data-action=missions]');
@@ -373,12 +399,15 @@ async function scenarioDesktop(browser) {
   });
   await page.reload();
   await waitState(page, 'daily', 30000);
-  await page.click('#daily-claim');
+  await page.click('#daily-claim', { force: true });
   s = await snap(page);
   check(s.owned.includes('golden') && s.daily.streak === 7, 'day 7 of a streak awards the Golden skin');
+  await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(outDir, 'desktop-daily-day7.png') });
-  await page.click('#daily-back');
+  await page.click('#daily-back', { force: true }); // "Stay in menu" cancels the auto-start
   await waitState(page, 'menu');
+  await page.waitForTimeout(3500);
+  check((await snap(page)).state === 'menu', '"Stay in menu" cancels the automatic level start');
 
   await page.click('[data-action=play]', { force: true });
   check((await snap(page)).state === 'map', 'PLAY opens the level map after the first time');
@@ -395,7 +424,7 @@ async function scenarioParty(browser) {
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   await page.goto(`${BASE}?test=1`);
-  await waitState(page, 'menu', 30000);
+  await arrive(page);
   await page.click('[data-action=party]');
   await waitState(page, 'party', 3000);
   await page.click('[data-party-key=players][data-party-value="4"]');
@@ -477,11 +506,9 @@ async function scenarioNoSdk(browser) {
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   await page.goto(`${BASE}?test=1`);
-  await waitState(page, 'menu', 30000);
+  await arrive(page);
   check((await snap(page)).platform === 'none', 'runs standalone without the SDK');
   await page.click('[data-action=play]', { force: true });
-  await page.waitForTimeout(700);
-  await page.keyboard.press('Enter');
   await waitState(page, 'playing', 10000);
   await playFor(page, 4);
   check(['playing', 'clear', 'over'].includes((await snap(page)).state), 'gameplay works without the SDK');
@@ -496,14 +523,17 @@ async function scenarioMobile(browser) {
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   await page.goto(`${BASE}?test=1`);
-  await waitState(page, 'menu', 30000);
+  await waitState(page, 'daily', 30000);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(outDir, 'mobile-daily.png') });
+  await page.tap('#daily-back', { force: true });
+  await waitState(page, 'menu');
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(outDir, 'mobile-menu.png') });
   await page.tap('[data-action=play]', { force: true });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: path.join(outDir, 'mobile-howto.png') });
-  await page.tap('#howto-continue', { force: true });
   await waitState(page, 'countdown');
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: path.join(outDir, 'mobile-coach.png') });
   check((await snap(page)).touchVisible, 'touch controls shown on a touch device');
   await waitState(page, 'playing', 8000);
   // drag the joystick to the right
@@ -569,7 +599,7 @@ async function scenarioMobile(browser) {
     const p = await c.newPage();
     const errs = watchErrors(p);
     await p.goto(`${BASE}?test=1`);
-    await waitState(p, 'menu', 30000);
+    await arrive(p);
     await p.waitForTimeout(600);
     await p.screenshot({ path: path.join(outDir, `${name}-menu.png`) });
     await p.click('[data-action=skins]');
@@ -577,7 +607,8 @@ async function scenarioMobile(browser) {
     await p.screenshot({ path: path.join(outDir, `${name}-skins.png`) });
     await p.click('#screen-skins [data-action=back]');
     await p.click('[data-action=play]', { force: true });
-    await p.click('#howto-continue', { force: true });
+    await p.waitForTimeout(300);
+    console.log('      (after PLAY:', JSON.stringify((({state, screen}) => ({state, screen}))(await snap(p))), ')');
     await waitState(p, 'playing', 10000);
     await p.waitForTimeout(1200);
     await p.screenshot({ path: path.join(outDir, `${name}-gameplay.png`) });
@@ -604,7 +635,7 @@ async function scenarioOnline(browser) {
   const host = await ctx.newPage();
   const errs = watchErrors(host);
   await host.goto(`${BASE}?test=1&net=local`);
-  await waitState(host, 'menu', 30000);
+  await arrive(host);
   await host.click('[data-action=online]');
   check((await snap(host)).screen === 'online', 'Online screen opens');
   await host.fill('#online-name', 'Hosty');
@@ -624,7 +655,7 @@ async function scenarioOnline(browser) {
   const guest = await ctx.newPage();
   const gErrs = watchErrors(guest);
   await guest.goto(`${BASE}?test=1&net=local`);
-  await waitState(guest, 'menu', 30000);
+  await arrive(guest);
   await guest.click('[data-action=online]');
   await guest.fill('#online-name', 'Guesty');
   await guest.fill('#online-code', code.toLowerCase());
@@ -728,7 +759,7 @@ async function scenarioMute(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 576 } });
   const page = await ctx.newPage();
   await page.goto(`${BASE}?test=1&muteAudio=true`);
-  await waitState(page, 'menu', 30000);
+  await arrive(page);
   const s = await snap(page);
   if (s.platform === 'local') check(s.muted === true, 'platform muteAudio mutes the game');
   else console.log('      (skipped: SDK not reachable from this machine)');
