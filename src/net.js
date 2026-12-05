@@ -319,6 +319,52 @@ export class NetSession {
   // rooms/<code>: open (host alive), h (to host), c/<id> (to one joiner),
   // all (to every joiner), snap (latest world), in/<id> (joiner input),
   // gone/<id> (joiner left). The host's disconnect removes the room.
+  // Messages travel as JSON text: the database would silently drop empty lists
+  // (and turn some lists into objects) if we stored them as plain values.
+  fbPack(m) {
+    return JSON.stringify(m);
+  }
+
+  fbUnpack(v) {
+    if (typeof v !== 'string') return v;
+    try {
+      return JSON.parse(v);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // the database's clock, so a receiver can tell how old an update is
+  fbClock(fb) {
+    fb.offset = 0;
+    fb.offs.push(fb.api.onValue(fb.api.ref(fb.db, '.info/serverTimeOffset'), (s) => {
+      fb.offset = Number(s.val()) || 0;
+    }));
+  }
+
+  /**
+   * Writes the newest value to a path with only one write in flight: a newer
+   * value replaces one still waiting, so a slow connection never builds a backlog.
+   */
+  fbLatest(fb, key, path, value) {
+    const slot = (fb.latest = fb.latest || {})[key] || (fb.latest[key] = { busy: false, next: null });
+    if (slot.busy) {
+      slot.next = value;
+      return;
+    }
+    slot.busy = true;
+    const write = (v) => {
+      fb.api.set(fb.at(path), v).catch(() => {}).finally(() => {
+        if (slot.next != null && this.fb === fb) {
+          const n = slot.next;
+          slot.next = null;
+          write(n);
+        } else slot.busy = false;
+      });
+    };
+    write(value);
+  }
+
   fbConn(send, close) {
     const handlers = {};
     return {
@@ -351,9 +397,10 @@ export class NetSession {
     if (this.closed) throw new Error('closed');
     const fb = { api, db, room, at, offs: [], host: true };
     this.fb = fb;
+    this.fbClock(fb);
     const connFor = (f) => {
       const conn = this.fbConn(
-        (m) => api.push(at(`c/${f}`), { k: 'msg', m }),
+        (m) => api.push(at(`c/${f}`), { k: 'msg', m: this.fbPack(m) }),
         () => api.push(at(`c/${f}`), { k: 'close' }),
       );
       conn.fb = fb;
@@ -370,12 +417,13 @@ export class NetSession {
         this.attach(id, connFor(msg.f));
       } else if (msg.k === 'msg') {
         const c = this.conns.get(id);
-        if (c) c.fire('data', msg.m);
+        const m = this.fbUnpack(msg.m);
+        if (c && m) c.fire('data', m);
       }
     }));
     const onInput = (snap) => {
       const c = this.conns.get(`f:${snap.key}`);
-      const v = snap.val();
+      const v = this.fbUnpack(snap.val());
       if (c && v) c.fire('data', v);
     };
     fb.offs.push(api.onChildAdded(at('in'), onInput));
@@ -394,10 +442,11 @@ export class NetSession {
     if (!fb || !fb.host) return;
     const { api, at } = fb;
     if (msg.t === 's') {
-      api.set(at('snap'), msg); // only the latest world matters
+      // only the latest world matters; stamp it with the database clock
+      this.fbLatest(fb, 'snap', 'snap', this.fbPack({ ...msg, ts: Date.now() + (fb.offset || 0) }));
       return;
     }
-    const ref = api.push(at('all'), { m: msg });
+    const ref = api.push(at('all'), { m: this.fbPack(msg) });
     setTimeout(() => api.remove(ref), 15000); // keep the room small
   }
 
@@ -420,9 +469,10 @@ export class NetSession {
     const me = api.push(at('h')).key; // a unique, time-ordered id
     const fb = { api, db, room, at, offs: [], host: false, me };
     this.fb = fb;
+    this.fbClock(fb);
     hold();
     const conn = this.fbConn(
-      (m) => (m && m.t === 'in' ? api.set(at(`in/${me}`), m) : api.push(at('h'), { k: 'msg', f: me, m })),
+      (m) => (m && m.t === 'in' ? this.fbLatest(fb, 'in', `in/${me}`, this.fbPack(m)) : api.push(at('h'), { k: 'msg', f: me, m: this.fbPack(m) })),
       () => api.set(at(`gone/${me}`), true),
     );
     api.onDisconnect(at(`gone/${me}`)).set(true);
@@ -435,7 +485,10 @@ export class NetSession {
           accepted = true;
           clearTimeout(timer);
           resolve();
-        } else if (v.k === 'msg') conn.fire('data', v.m);
+        } else if (v.k === 'msg') {
+          const m = this.fbUnpack(v.m);
+          if (m) conn.fire('data', m);
+        }
         else if (v.k === 'close') conn.fire('close');
       }));
       api.push(at('h'), { k: 'connect', f: me });
@@ -443,10 +496,13 @@ export class NetSession {
     // messages to everyone, from now on only
     fb.offs.push(api.onChildAdded(api.query(at('all'), api.orderByKey(), api.startAfter(me)), (snap) => {
       const v = snap.val();
-      if (v && v.m) conn.fire('data', v.m);
+      const m = v && this.fbUnpack(v.m);
+      if (m) conn.fire('data', m);
     }));
     fb.offs.push(api.onValue(at('snap'), (snap) => {
-      const v = snap.val();
+      const v = this.fbUnpack(snap.val());
+      // how old this world is, by the database clock (lets the joiner draw it ahead)
+      if (v && v.ts) v.age = Math.max(0, Math.min(2000, Date.now() + (fb.offset || 0) - v.ts));
       if (v) conn.fire('data', v);
     }));
     fb.offs.push(api.onValue(at('open'), (snap) => {
@@ -639,6 +695,7 @@ export function encodeSnapshot(sim, events, acks = null) {
     f: sim.fighters.map((f) => [
       r2(f.x), r2(f.z), r2(f.y), r2(f.vx), r2(f.vz), r2(f.facing),
       STATE_CODES[f.state] ?? 0, r2(f.radius), r2(f.squash), r2(f.ghost), r2(f.mega), r2(f.turbo), r2(f.dashT),
+      r2(f.inputX || 0), r2(f.inputZ || 0), // the stick, so a joiner can run the movement forward
     ]),
     sw: sim.sweeper ? r2(sim.sweeper.angle) : 0,
     b: sim.bumpers.map((b) => (b.alive ? r2(b.pulse) : -1)),
@@ -654,6 +711,7 @@ export function decodeFighter(a) {
   return {
     x: a[0], z: a[1], y: a[2], vx: a[3], vz: a[4], facing: a[5],
     state: STATE_NAMES[a[6]] || 'alive', radius: a[7], squash: a[8], ghost: a[9], mega: a[10], turbo: a[11], dashT: a[12],
+    ix: a[13] || 0, iz: a[14] || 0,
   };
 }
 

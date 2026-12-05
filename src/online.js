@@ -218,7 +218,7 @@ export class Online {
         if (this.role === 'host') this.hostMessage(id, msg);
         else this.clientMessage(msg);
       } catch (err) {
-        console.warn('[online] bad message', err);
+        console.error('[online] bad message', err);
       }
     };
     s.onClosed = () => this.hostGone('The host left the game.');
@@ -671,6 +671,7 @@ export class Online {
       players: this.isHost ? this.players.filter((p) => !p.left).map((p) => p.name) : (this.lobby ? this.lobby.players.map((p) => p.name) : []),
       transport: this.transport,
       via: this.session ? this.session.via : null,
+      lag: this.game.sim && this.game.sim.mirror ? this.game.sim.snapLag : null, // joiner: age of the host's last update (s)
     };
   }
 }

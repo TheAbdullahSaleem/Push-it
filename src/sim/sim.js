@@ -282,6 +282,14 @@ export class Sim {
     }
     this.targets = s.f.map(decodeFighter);
     this.snapAge = 0;
+    // how old the host's world already was when it reached us (null if unknown)
+    this.snapLag = Number.isFinite(s.age) ? s.age / 1000 : null;
+    // the host's world is already this old: run everyone's movement forward to now
+    const ahead = Math.round(Math.min(this.snapLag || 0, 0.3) * 120);
+    this.targets.forEach((t, i) => {
+      const f = this.fighters[i];
+      if (f) for (let n = 0; n < ahead; n++) this.advance(t, f, 1 / 120);
+    });
     const own = this.ownFighter();
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
@@ -307,19 +315,19 @@ export class Sim {
       }
     });
     if (this.sweeper) this.sweeper.angle = s.sw;
-    s.b.forEach((p, i) => {
+    (s.b || []).forEach((p, i) => {
       const b = this.bumpers[i];
       if (!b) return;
       b.alive = p >= 0;
       if (p > b.pulse) b.pulse = p;
     });
     const keep = new Map(this.powerups.map((p) => [p.id, p]));
-    this.powerups = s.p.map(([id, kind, x, z, age]) => {
+    this.powerups = (s.p || []).map(([id, kind, x, z, age]) => {
       const p = keep.get(id) || { id, kind, alive: true };
       Object.assign(p, { x, z, age, alive: true });
       return p;
     });
-    for (const e of s.e) {
+    for (const e of s.e || []) {
       // our own dash was already shown when we pressed it
       if (own && e.type === 'dash' && e.id === own.id) continue;
       this.events.push(e);
@@ -453,20 +461,45 @@ export class Sim {
     if (predicting) this.predictOwn(own, dt, input);
     if (!this.targets) return;
     this.snapAge += dt;
-    const lead = Math.min(this.snapAge, 0.12); // short extrapolation between snapshots
-    const k = Math.min(1, dt * 18);
+    const k = 1 - Math.exp(-dt * 20);
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
       if (!f) return;
       if (predicting && this.predOk && f === own && t.state === 'alive') return;
-      const tx = t.x + t.vx * lead;
-      const tz = t.z + t.vz * lead;
-      f.x += (tx - f.x) * k;
-      f.z += (tz - f.z) * k;
+      // keep moving them with their last stick input until the next update
+      if (this.snapAge <= 0.5) this.advance(t, f, dt);
+      f.x += (t.x - f.x) * k;
+      f.z += (t.z - f.z) * k;
       f.y += (t.y - f.y) * k;
       if (f.state === 'falling') f.y = Math.min(f.y, t.y);
       f.facing = lerpAngle(f.facing, t.facing, k);
     });
+  }
+
+  /**
+   * Moves a fighter's last known state (from a snapshot) forward in time with
+   * the same movement rules as integrate(), using its last stick input. No
+   * collisions or events: the host decides those.
+   */
+  advance(t, f, dt) {
+    if (t.state === 'alive') {
+      const botPace = f.ai ? 0.78 + 0.22 * f.ai.skill : 1;
+      const accel = PHYS.accel * this.level.accelScale * botPace * (t.turbo > 0 ? 1.55 : 1) * (t.mega > 0 ? 0.85 : 1);
+      t.vx += (t.ix || 0) * accel * dt;
+      t.vz += (t.iz || 0) * accel * dt;
+      const damp = Math.exp(-this.level.friction * (t.dashT > 0 ? 0.3 : 1) * dt);
+      t.vx *= damp;
+      t.vz *= damp;
+      const sp = Math.hypot(t.vx, t.vz);
+      const cap = t.dashT > 0 ? PHYS.maxSpeed * 1.3 : PHYS.maxSpeed;
+      if (sp > cap) {
+        t.vx *= cap / sp;
+        t.vz *= cap / sp;
+      }
+      t.dashT = Math.max(0, t.dashT - dt);
+    } else if (t.state !== 'falling') return;
+    t.x += t.vx * dt;
+    t.z += t.vz * dt;
   }
 
   // arena shrink / sudden death, crumbling tiles, sweeper and bumpers
