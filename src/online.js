@@ -544,6 +544,16 @@ export class Online {
       z = mv.z;
       dash = g.input.consumeDash();
     } else g.input.clearDash();
+    // the camera is turned to each player's side: turn the controls with it, so
+    // 'up' always moves away from you on screen
+    const yaw = (g.sim && g.sim.viewYaw) || 0;
+    if (yaw) {
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      const wx = x * c + z * s;
+      z = -x * s + z * c;
+      x = wx;
+    }
     if (!this.isHost) {
       this.sendInput(x, z, dash);
       // the joiner moves its own fighter at once (prediction); the host corrects it

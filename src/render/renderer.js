@@ -37,6 +37,7 @@ export class GameRenderer {
     this.shakeEnabled = true;
     this.introEnabled = true; // drop-in animation (off for posed cover shots)
     this.focusOffsetZ = 0; // framing tweaks for cover art
+    this.viewYaw = 0; // online: the camera turns so each player starts at the bottom
     this.zoom = 1;
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.3);
@@ -102,6 +103,7 @@ export class GameRenderer {
   setSim(sim) {
     this.clearWorld();
     this.sim = sim;
+    this.viewYaw = sim.viewYaw || 0;
     const theme = THEMES[sim.level.theme];
     this.theme = theme;
 
@@ -545,7 +547,8 @@ export class GameRenderer {
     const D = Math.max(distW, distH) * 1.02 * this.zoom;
     this.camDist = D;
 
-    this.camera.position.set(this.camFocus.x, Math.sin(PITCH) * D, this.camFocus.z + Math.cos(PITCH) * D);
+    const back = Math.cos(PITCH) * D;
+    this.camera.position.set(this.camFocus.x + Math.sin(this.viewYaw) * back, Math.sin(PITCH) * D, this.camFocus.z + Math.cos(this.viewYaw) * back);
     this.camera.lookAt(this.camFocus.x, -1.2, this.camFocus.z);
     if (this.shake > 0 && this.shakeEnabled) {
       const s = this.shake * 0.5;

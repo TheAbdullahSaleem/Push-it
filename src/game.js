@@ -1070,6 +1070,12 @@ export class Game {
       seed,
       suddenDeathAfter: PARTY_SUDDEN_DEATH,
     });
+    if (on) {
+      // each online player sees the arena from their own side: they start at the bottom
+      const own = this.sim.fighters.find((f) => f.human && f.playerIndex === on.me);
+      const A = this.sim.arena;
+      if (own) this.sim.viewYaw = Math.atan2(own.x - A.centerX, own.z - A.centerZ);
+    }
     this.landed = new Set();
     this.attractSim = null;
     this.r.setSim(this.sim);
@@ -1213,7 +1219,10 @@ export class Game {
       sim.humans.map((f) => {
         const p = this.r.worldToScreen(f.x, f.y + f.radius * 2 + 0.9, f.z);
         const landed = !sim.frozen || introDrop(sim.introTime, f.id).landed;
-        return { text: this.pname(f.playerIndex), color: PLAYER_COLORS[f.playerIndex], x: p.x, y: p.y, visible: f.state === 'alive' && landed };
+        // online: your own label says YOU while the round starts, so you find yourself at once
+        const on = this.match && this.match.online;
+        const you = !!on && f.playerIndex === on.me && (this.state === 'countdown' || sim.time < 2.5);
+        return { text: you ? 'YOU' : this.pname(f.playerIndex), you, color: PLAYER_COLORS[f.playerIndex], x: p.x, y: p.y, visible: f.state === 'alive' && landed };
       }),
     );
   }

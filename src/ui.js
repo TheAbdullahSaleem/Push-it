@@ -563,6 +563,7 @@ export class UI {
     list.forEach((p, i) => {
       const d = el.children[i];
       if (d.textContent !== p.text) d.textContent = p.text;
+      d.classList.toggle('you', !!p.you);
       d.style.background = hex(p.color);
       d.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
       d.style.display = p.visible ? '' : 'none';

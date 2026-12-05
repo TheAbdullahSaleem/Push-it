@@ -978,3 +978,34 @@ kbd {
   color: #fff;
   text-shadow: var(--outline);
 }
+
+/* online: your own name tag reads YOU at the start of a round */
+.plabel {
+  font-family: var(--display);
+  font-weight: 400;
+  color: #fff;
+  border: 2.5px solid var(--ink);
+  text-shadow: var(--outline);
+  box-shadow: 0 0.15rem 0 var(--ink);
+}
+
+.plabel.you {
+  font-size: 1.35rem;
+  padding: 0.15rem 0.8rem 0.25rem;
+  margin-top: -0.6rem;
+  animation: youBob 0.7s ease-in-out infinite;
+}
+
+.plabel.you::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -0.65rem;
+  margin-left: -0.5rem;
+  border: 0.5rem solid transparent;
+  border-top: 0.55rem solid var(--ink);
+}
+
+@keyframes youBob {
+  50% { margin-top: -1.1rem; }
+}
