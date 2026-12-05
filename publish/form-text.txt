@@ -29,4 +29,4 @@ Launch type: Basic Launch
 Progress Save: On
 Orientation: Landscape on desktop; landscape and portrait on mobile
 Mobile support: Yes (touch controls)
-Multiplayer: Yes - online, player-hosted rooms for 2-4 players (join with a room code or invite link; peer-to-peer, with a relay fallback), plus local Party mode on one device
+Multiplayer: Yes - online, player-hosted rooms for 2-4 players (join with a room code or invite link; direct peer-to-peer links, with the game's own database as fallback), plus local Party mode on one device
