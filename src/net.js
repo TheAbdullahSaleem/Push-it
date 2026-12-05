@@ -72,27 +72,40 @@ export class NetSession {
         this.code = code;
         return code;
       }
-      let direct = false;
-      let directErr = null;
       const forced = this.transport === 'relay' || this.transport === 'firebase';
-      if (!forced) {
-        try {
-          await this.peerOpen(ID_PREFIX + code);
-          direct = true;
-        } catch (err) {
-          if (err.code === 'taken') continue;
-          directErr = err;
-          this.destroyPeer();
-        }
-      }
-      const [relays, fb] = await Promise.all([
-        this.transport === 'firebase' ? 0 : this.relayHost(code),
-        firebaseEnabled() ? this.fbHost(code).then(() => 1, (err) => {
+      let taken = false;
+      let directErr = null;
+      // the direct-link service is slow to answer: start it now, but open the
+      // room as soon as the Firebase database (or a relay) is ready
+      const direct = forced
+        ? Promise.resolve(false)
+        : this.peerOpen(ID_PREFIX + code).then(
+          () => true,
+          (err) => {
+            if (err.code === 'taken') taken = true;
+            else directErr = err;
+            this.destroyPeer();
+            return false;
+          },
+        );
+      // backup relays also start now; they finish in the background
+      const relaysP = this.transport === 'firebase' ? Promise.resolve(0) : this.relayHost(code);
+      const fb = firebaseEnabled()
+        ? await this.fbHost(code).then(() => 1, (err) => {
           console.warn('[net] Firebase relay unavailable', err && err.message);
           return 0;
-        }) : 0,
-      ]);
-      if (!direct && relays + fb === 0) throw directErr || netError('server', 'Could not reach the online service. Check your connection and try again.');
+        })
+        : 0;
+      // without Firebase, the direct link and the relays are the way in: wait for them
+      const relays = fb ? 0 : await relaysP;
+      const directOk = fb ? false : await direct;
+      if (taken) {
+        this.fbCleanup(true);
+        for (const l of this.links) l.close();
+        this.links = [];
+        continue;
+      }
+      if (!directOk && relays + fb === 0) throw directErr || netError('server', 'Could not reach the online service. Check your connection and try again.');
       this.code = code;
       return code;
     }
@@ -104,8 +117,23 @@ export class NetSession {
     this.role = 'client';
     this.code = code;
     if (this.transport === 'local') return this.localJoin(code);
+    // 1) the Firebase database: quick to reach from any network
+    let fbErr = null;
+    if (firebaseEnabled() && this.transport !== 'relay') {
+      try {
+        await this.fbJoin(code);
+        this.via = 'firebase';
+        return undefined;
+      } catch (err) {
+        fbErr = err;
+        this.fbCleanup();
+        if (this.transport === 'firebase' || this.closed) throw err;
+      }
+      this.onStatus('Trying another way to connect...');
+    }
+    // 2) a direct link between the two players
     let directErr = null;
-    if (this.transport !== 'relay' && this.transport !== 'firebase') {
+    if (this.transport !== 'relay') {
       try {
         await withTimeout(this.peerJoin(code), DIRECT_TIMEOUT_MS, () => netError('timeout', 'Could not reach that room.'));
         this.via = 'direct';
@@ -115,25 +143,15 @@ export class NetSession {
         this.pendingJoinReject = null;
         this.destroyPeer();
       }
-      this.onStatus('Trying another way to connect...');
     }
+    // 3) the public relay brokers
     try {
-      if (firebaseEnabled() && !this.closed) {
-        try {
-          await this.fbJoin(code);
-          this.via = 'firebase';
-          return undefined;
-        } catch (err) {
-          this.fbCleanup();
-          if (err.code === 'notfound' && this.transport === 'firebase') throw err;
-        }
-      }
-      if (this.transport === 'firebase') throw netError('notfound', 'Room not found. Check the code - the host may have left.');
       await this.relayJoin(code);
       this.via = 'relay';
       return undefined;
     } catch (err) {
-      throw directErr && directErr.code !== 'timeout' && directErr.code !== 'notfound' ? directErr : err;
+      const best = [fbErr, directErr, err].find((e) => e && e.code === 'notfound');
+      throw best || err;
     }
   }
 
