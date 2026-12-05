@@ -1,0 +1,849 @@
+/*
+ * Push It! look: "night glass", to match the glass balls in the game.
+ * Frosted dark-glass panels that let the 3D world glow through, glossy jelly
+ * pill buttons, soft shadows instead of hard black outlines, and clean white
+ * type. Loaded after styles.css and theme.css; it only changes how things look.
+ *
+ * Trick: the old theme drew every outline and hard shadow with --ink. Making
+ * --ink fully transparent removes all of them at once; this file then adds
+ * the new soft depth back where it is wanted.
+ */
+
+:root {
+  --ink: rgba(0, 0, 0, 0);
+  --night: #0d1030;
+  --glass: rgba(16, 20, 52, 0.62);
+  --glass-hi: rgba(255, 255, 255, 0.1);
+  --glass-line: rgba(255, 255, 255, 0.22);
+  --glass-line-soft: rgba(255, 255, 255, 0.12);
+  --shadow-soft: 0 1.2rem 3rem rgba(4, 6, 28, 0.45);
+  --text-soft: 0 0.12rem 0.35rem rgba(4, 6, 28, 0.55);
+  --text-hard: 0 0.14rem 0 rgba(4, 6, 28, 0.35), 0 0.2rem 0.8rem rgba(4, 6, 28, 0.45);
+  --muted: rgba(222, 230, 255, 0.74);
+  --panel-edge: rgba(255, 255, 255, 0.14);
+  --yellow: #8ff0ff; /* accent used by the older rules: now an icy cyan */
+  --yellow-dark: #1aa6c9;
+  --cyan: #5fe3ff;
+  --pink: #ff6fb5;
+  --lime: #9cf55c;
+}
+
+/* ============================================================ type */
+body {
+  background: #0b0d26;
+}
+
+.logo {
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 0.5rem 1.2rem rgba(4, 6, 28, 0.55));
+}
+
+.logo-push {
+  color: #fff;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 46%, #c9ecff 54%, #9fdcff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0.07em 0 #3b4bd6) drop-shadow(0 0.11em 0 #24287a) drop-shadow(0 0.2em 0.25em rgba(4, 6, 28, 0.5));
+}
+
+.logo-3d {
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  background: linear-gradient(180deg, #ff9ad0 0%, #ff4fa3 55%, #e2338a 100%);
+  border: 0.06em solid rgba(255, 255, 255, 0.85);
+  border-radius: 0.38em;
+  text-shadow: 0 0.05em 0 rgba(120, 10, 60, 0.45);
+  box-shadow: inset 0 0.08em 0 rgba(255, 255, 255, 0.6), 0 0.12em 0.3em rgba(226, 51, 138, 0.55);
+}
+
+.tagline {
+  color: #fff;
+  background: rgba(16, 20, 52, 0.55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 0.3rem 1.1rem 0.35rem;
+  transform: rotate(-1deg);
+  box-shadow: 0 0.4rem 1rem rgba(4, 6, 28, 0.3);
+}
+
+/* ============================================================ panels */
+.panel,
+.menu-missions,
+.daily-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 38%),
+    var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 1.8rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.06), var(--shadow-soft);
+}
+
+/* titles: big clean white words with a little colour bar under them */
+.panel h2,
+.daily-panel h2 {
+  display: inline-block;
+  position: relative;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0 0 0.55rem;
+  margin-bottom: 0.2rem;
+  transform: none;
+  font-size: 2.1rem;
+  letter-spacing: 0.01em;
+  text-shadow: var(--text-hard);
+  box-shadow: none;
+  filter: none;
+}
+
+.panel h2::after,
+.daily-panel h2::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2.6rem;
+  height: 0.32rem;
+  margin-left: -1.3rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan), var(--pink));
+  box-shadow: 0 0 0.8rem rgba(95, 227, 255, 0.55);
+}
+
+.daily-titles h2::after {
+  left: 0;
+  margin-left: 0;
+}
+
+.screen.dim,
+.level-pop {
+  background: radial-gradient(circle at 50% 40%, rgba(10, 14, 48, 0.2), rgba(6, 8, 30, 0.62));
+}
+
+.muted,
+.daily-sub {
+  color: var(--muted);
+}
+
+/* ============================================================ buttons */
+.btn {
+  --j-top: rgba(255, 255, 255, 0.22);
+  --j-bot: rgba(255, 255, 255, 0.1);
+  --j-glow: rgba(4, 6, 28, 0.35);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  background: linear-gradient(180deg, var(--j-top) 0%, var(--j-bot) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  text-shadow: 0 0.1rem 0 rgba(4, 6, 28, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -0.22rem 0 rgba(4, 6, 28, 0.16), 0 0.35rem 0.9rem var(--j-glow);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: transform 0.12s cubic-bezier(.3, 1.6, .5, 1), filter 0.15s, box-shadow 0.15s;
+}
+
+/* the glossy shine across the top half */
+.btn::before {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 4%;
+  height: 44%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  filter: brightness(1.08) saturate(1.08);
+  transform: translateY(-2px) scale(1.02);
+}
+
+.btn:focus-visible {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0.35rem 0.9rem var(--j-glow);
+}
+
+.btn:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0.15rem 0.4rem rgba(4, 6, 28, 0.25), 0 0.15rem 0.4rem var(--j-glow);
+}
+
+.btn:disabled {
+  filter: grayscale(0.7) brightness(0.75);
+}
+
+.btn small {
+  text-shadow: none;
+  opacity: 0.9;
+}
+
+/* coloured jelly buttons */
+.btn-primary,
+.btn-party,
+.btn-online,
+.btn-endless,
+.btn-danger {
+  border-color: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.btn-primary,
+.btn-primary:active,
+.btn-primary:focus-visible {
+  --j-top: #b8f76a;
+  --j-bot: #2fc46a;
+  --j-glow: rgba(47, 196, 106, 0.5);
+  background: linear-gradient(180deg, var(--j-top) 0%, #63db5c 48%, var(--j-bot) 100%);
+  text-shadow: 0 0.1rem 0 rgba(10, 90, 40, 0.45);
+}
+
+.btn-primary small {
+  color: #f2fff0;
+}
+
+.btn-party {
+  --j-top: #ffa6d6;
+  --j-bot: #f2398f;
+  --j-glow: rgba(242, 57, 143, 0.5);
+  background: linear-gradient(180deg, var(--j-top) 0%, #ff63ad 48%, var(--j-bot) 100%);
+}
+
+.btn-online {
+  --j-top: #8ae9ff;
+  --j-bot: #2a7fff;
+  --j-glow: rgba(42, 127, 255, 0.5);
+  background: linear-gradient(180deg, var(--j-top) 0%, #45b7ff 48%, var(--j-bot) 100%);
+}
+
+.btn-endless {
+  --j-top: #ffc27a;
+  --j-bot: #ff5b3a;
+  --j-glow: rgba(255, 91, 58, 0.5);
+  background: linear-gradient(180deg, var(--j-top) 0%, #ff8a4a 48%, var(--j-bot) 100%);
+}
+
+.btn-danger {
+  --j-top: #ff9aa6;
+  --j-bot: #e8344f;
+  --j-glow: rgba(232, 52, 79, 0.5);
+  background: linear-gradient(180deg, var(--j-top) 0%, #ff5d71 48%, var(--j-bot) 100%);
+}
+
+.btn-big {
+  border-width: 2px;
+  border-radius: 999px;
+  padding-left: 2.4rem;
+  padding-right: 2.4rem;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -0.35rem 0 rgba(4, 6, 28, 0.16), 0 0.6rem 1.6rem var(--j-glow);
+}
+
+.btn-big::before {
+  opacity: 0.7;
+}
+
+/* a soft breathing glow instead of the hop */
+.btn-big {
+  animation: jelly 2.8s ease-in-out infinite;
+}
+
+@keyframes jelly {
+  0%, 68%, 100% { transform: scale(1, 1); }
+  74% { transform: scale(1.06, 0.95); }
+  80% { transform: scale(0.97, 1.04); }
+  86% { transform: scale(1.02, 0.99); }
+}
+
+.btn-small {
+  border-width: 1.5px;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0.25rem 0.6rem var(--j-glow);
+}
+
+.btn-tool {
+  overflow: visible;
+  --j-top: rgba(255, 255, 255, 0.2);
+  --j-bot: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid var(--glass-line);
+  padding: 0.35rem 0.9rem 0.4rem 0.55rem;
+  background: linear-gradient(180deg, var(--j-top), var(--j-bot)), rgba(16, 20, 52, 0.45);
+}
+
+.btn-tool svg {
+  filter: drop-shadow(0 0.1rem 0.15rem rgba(4, 6, 28, 0.45));
+}
+
+.badge-dot {
+  border: 2px solid #fff;
+  background: #ff3d6e;
+  box-shadow: 0 0 0.6rem rgba(255, 61, 110, 0.8);
+}
+
+.btn-icon {
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08)), rgba(16, 20, 52, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0.3rem 0.8rem rgba(4, 6, 28, 0.35);
+}
+
+.btn-icon:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.12)), rgba(16, 20, 52, 0.5);
+}
+
+.pop-close {
+  color: #fff;
+  background: linear-gradient(180deg, #ff9aa6, #e8344f);
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0.3rem 0.8rem rgba(232, 52, 79, 0.45);
+}
+
+/* ============================================================ chips & stats */
+.stat,
+.coin-pill,
+.hud-rivals,
+.map-stars,
+.streak-pill,
+.mm-reset {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)), rgba(16, 20, 52, 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--glass-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0.3rem 0.9rem rgba(4, 6, 28, 0.3);
+}
+
+.stat {
+  border-radius: 1.2rem;
+}
+
+.stat-label {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+.stat-value {
+  color: #fff;
+  text-shadow: var(--text-soft);
+}
+
+.coin-pill,
+.map-stars {
+  color: #fff;
+  border-radius: 999px;
+  text-shadow: var(--text-soft);
+}
+
+.streak-pill {
+  border-radius: 999px;
+  color: #fff;
+  text-shadow: var(--text-soft);
+}
+
+.mm-reset {
+  color: var(--muted);
+  box-shadow: none;
+}
+
+kbd {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 0.45em;
+  box-shadow: 0 0.12em 0 rgba(255, 255, 255, 0.15);
+}
+
+/* ============================================================ HUD */
+.hud-level {
+  color: #fff;
+  transform: none;
+  text-shadow: var(--text-hard);
+}
+
+.hud-world {
+  color: rgba(235, 240, 255, 0.95);
+  text-shadow: var(--text-soft);
+}
+
+.heart {
+  filter: drop-shadow(0 0.1rem 0.2rem rgba(4, 6, 28, 0.5));
+}
+
+.hud-rivals {
+  border-radius: 999px;
+}
+
+.rival-dot {
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0.4rem rgba(4, 6, 28, 0.4);
+}
+
+.hud-rivals-label {
+  text-shadow: var(--text-soft);
+}
+
+.hud-score {
+  color: #fff;
+  text-shadow: var(--text-hard);
+}
+
+.banner {
+  color: #fff;
+  text-shadow: 0 0.06em 0 #3b4bd6, 0 0.1em 0 #24287a, 0 0.18em 0.4em rgba(4, 6, 28, 0.55);
+}
+
+.banner .sub {
+  text-shadow: var(--text-soft);
+}
+
+.toast,
+.hint {
+  color: #fff;
+  background: rgba(16, 20, 52, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), var(--shadow-soft);
+}
+
+.dash-meter,
+.power-chip {
+  background: rgba(16, 20, 52, 0.6);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--glass-line);
+  box-shadow: 0 0.3rem 0.9rem rgba(4, 6, 28, 0.35);
+}
+
+.dash-fill {
+  background: linear-gradient(90deg, #45b7ff, var(--cyan));
+}
+
+.dash-meter.ready {
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 1rem rgba(95, 227, 255, 0.75);
+}
+
+.dash-btn {
+  background: radial-gradient(circle at 50% 30%, #ff9ad0, #ff4fa3 55%, #d92a80);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.45), 0 0.5rem 1.2rem rgba(217, 42, 128, 0.55);
+}
+
+.dash-btn.pressed {
+  box-shadow: inset 0 0.2rem 0.5rem rgba(120, 10, 60, 0.4), 0 0.2rem 0.5rem rgba(217, 42, 128, 0.45);
+}
+
+.stick-base {
+  background: rgba(16, 20, 52, 0.35);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+}
+
+.stick-knob {
+  background: radial-gradient(circle at 40% 32%, #ffffff, #d8e6ff 70%);
+  box-shadow: 0 0.35rem 0.9rem rgba(4, 6, 28, 0.4);
+}
+
+.coach-card {
+  background: rgba(16, 20, 52, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 1.4rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), var(--shadow-soft);
+}
+
+.plabel {
+  color: #fff;
+  background: rgba(16, 20, 52, 0.7);
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  text-shadow: none;
+  box-shadow: 0 0.2rem 0.6rem rgba(4, 6, 28, 0.35);
+}
+
+.plabel.you {
+  background: linear-gradient(180deg, #8ae9ff, #2a7fff);
+  border-color: #fff;
+}
+
+.plabel.you::after {
+  border-top-color: #fff;
+}
+
+/* ============================================================ menu missions */
+.mm-title {
+  color: #fff;
+  text-shadow: var(--text-soft);
+}
+
+.mm-row,
+.mission,
+.lb-row,
+.lobby-slot,
+.match-row,
+.pop-features li,
+.setting,
+.howto-block {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--glass-line-soft);
+  border-radius: 1rem;
+  box-shadow: none;
+}
+
+.mm-row.done,
+.mission.done {
+  background: linear-gradient(90deg, rgba(156, 245, 92, 0.22), rgba(47, 196, 106, 0.12));
+  border-color: rgba(156, 245, 92, 0.55);
+  box-shadow: 0 0 0.9rem rgba(156, 245, 92, 0.2);
+}
+
+.mm-reward {
+  text-shadow: var(--text-soft);
+}
+
+.progress,
+.chest-progress {
+  background: rgba(4, 6, 28, 0.45);
+  border: 1px solid var(--glass-line-soft);
+  border-radius: 999px;
+}
+
+.progress-fill,
+.chest-progress .progress-fill,
+.loadbar-fill,
+.daily-go-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #45b7ff, var(--cyan) 60%, #c6fbff);
+  box-shadow: 0 0 0.6rem rgba(95, 227, 255, 0.55);
+}
+
+.loadbar {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 999px;
+}
+
+/* ============================================================ controls */
+.seg {
+  background: rgba(4, 6, 28, 0.35);
+  border: 1px solid var(--glass-line-soft);
+  border-radius: 999px;
+  padding: 0.18rem;
+}
+
+.seg-btn {
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  color: rgba(235, 240, 255, 0.85);
+}
+
+.seg-btn.on {
+  color: #fff;
+  background: linear-gradient(180deg, #8ae9ff, #2a7fff);
+  text-shadow: 0 1px 0 rgba(10, 40, 120, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0.2rem 0.6rem rgba(42, 127, 255, 0.5);
+}
+
+.toggle,
+.cycle {
+  border: 1.5px solid var(--glass-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.toggle.on {
+  background: linear-gradient(180deg, #b8f76a, #2fc46a);
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0.2rem 0.6rem rgba(47, 196, 106, 0.45);
+}
+
+.cycle {
+  background: linear-gradient(180deg, #8ae9ff, #2a7fff);
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0.2rem 0.6rem rgba(42, 127, 255, 0.4);
+}
+
+.field input,
+.join-row input,
+.invite-row input,
+.lobby-panel input {
+  color: #fff;
+  background: rgba(4, 6, 28, 0.45);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 999px;
+  box-shadow: inset 0 0.15rem 0.4rem rgba(4, 6, 28, 0.35);
+}
+
+.field input:focus,
+.join-row input:focus {
+  border-color: var(--cyan);
+  box-shadow: inset 0 0.15rem 0.4rem rgba(4, 6, 28, 0.35), 0 0 0 3px rgba(95, 227, 255, 0.3);
+}
+
+.lb-tab {
+  border-radius: 999px;
+}
+
+.lb-tab.on {
+  background: linear-gradient(180deg, #8ae9ff, #2a7fff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0.2rem 0.6rem rgba(42, 127, 255, 0.45);
+}
+
+.room-code {
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06));
+  border: 1.5px solid var(--glass-line);
+  border-radius: 0.7rem;
+  padding: 0 0.5rem;
+  letter-spacing: 0.12em;
+}
+
+/* ============================================================ skins */
+.skin-card {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid var(--glass-line-soft);
+  border-radius: 1.1rem;
+  box-shadow: none;
+}
+
+.skin-card:hover,
+.skin-card:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.skin-card.selected {
+  border-color: var(--lime);
+  box-shadow: 0 0 0.9rem rgba(156, 245, 92, 0.35);
+}
+
+.skin-card.previewing {
+  border-color: #fff;
+  box-shadow: 0 0 1rem rgba(255, 255, 255, 0.35);
+}
+
+/* 3D portraits of each animal (fallback: a coloured ball) */
+.skin-swatch.thumb {
+  width: 92%;
+  border-radius: 0.8rem;
+  box-shadow: none;
+}
+
+.skin-name {
+  text-shadow: var(--text-hard);
+}
+
+/* ============================================================ daily */
+.daily-tile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)), rgba(16, 20, 52, 0.4);
+  border: 1.5px solid var(--glass-line);
+  border-radius: 1.2rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0.3rem 0.9rem rgba(4, 6, 28, 0.3);
+}
+
+.daily-amt {
+  text-shadow: var(--text-soft);
+}
+
+.daily-tile.today {
+  background: linear-gradient(180deg, #b8f76a 0%, #63db5c 50%, #2fc46a 100%);
+  border-color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.35), 0 0.6rem 1.6rem rgba(47, 196, 106, 0.55);
+  transform: none;
+}
+
+.daily-tile.today .daily-day {
+  color: #0d4a24;
+}
+
+.daily-tile.day7 {
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 230, 245, 0.45), transparent 60%),
+    linear-gradient(170deg, #ffa6d6, #f2398f 60%, #a3227a);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0.6rem 1.6rem rgba(242, 57, 143, 0.5);
+  transform: none;
+}
+
+.daily-tile.day7.today {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0 0 3px rgba(255, 255, 255, 0.6), 0 0.6rem 1.8rem rgba(242, 57, 143, 0.65);
+}
+
+@keyframes todayGlow {
+  50% {
+    transform: translateY(-0.2rem) scale(1.04);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.5), 0 0.8rem 2rem rgba(156, 245, 92, 0.7);
+  }
+}
+
+.coin-pile i,
+.coin {
+  border: 0.07em solid rgba(150, 70, 0, 0.55);
+}
+
+.gold-blob {
+  filter: drop-shadow(0 0.35rem 0.6rem rgba(4, 6, 28, 0.45));
+}
+
+/* ============================================================ results */
+.celebrate {
+  animation: none;
+}
+
+.tally-total,
+.final-score {
+  text-shadow: var(--text-hard);
+}
+
+.new-best {
+  color: #fff;
+  background: linear-gradient(180deg, #ffa6d6, #f2398f);
+  border-radius: 999px;
+  box-shadow: 0 0.3rem 1rem rgba(242, 57, 143, 0.5);
+}
+
+.pop-world {
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  text-shadow: var(--text-soft);
+  box-shadow: 0 0.2rem 0.6rem rgba(4, 6, 28, 0.3);
+}
+
+/* ============================================================ level map */
+.map-header,
+.map-footer {
+  background: rgba(16, 20, 52, 0.62);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 0;
+  border-bottom: 1.5px solid var(--glass-line);
+  box-shadow: 0 0.5rem 1.4rem rgba(4, 6, 28, 0.3);
+}
+
+.map-footer {
+  border-bottom: 0;
+  border-top: 1.5px solid var(--glass-line);
+  box-shadow: 0 -0.5rem 1.4rem rgba(4, 6, 28, 0.3);
+}
+
+.map-title {
+  color: #fff;
+  transform: none;
+  text-shadow: var(--text-hard);
+}
+
+.chest-bar {
+  background: rgba(16, 20, 52, 0.45);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--glass-line-soft);
+}
+
+.chest-icon {
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0.6rem rgba(255, 197, 49, 0.55);
+}
+
+.chest-text {
+  text-shadow: var(--text-soft);
+}
+
+.map-band::after {
+  filter: drop-shadow(0 0.25rem 0.4rem rgba(4, 6, 28, 0.18));
+}
+
+.map-band-label {
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  transform: translateX(-50%);
+  text-shadow: 0 0.1rem 0 rgba(4, 6, 28, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0.4rem 1rem rgba(4, 6, 28, 0.3);
+}
+
+.map-band-label small {
+  color: #fff;
+  opacity: 0.85;
+}
+
+/* level tiles: glossy jelly gems in the world's colour */
+.map-node {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 1.4rem;
+  background:
+    radial-gradient(120% 80% at 30% 15%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--node) 70%, #fff) 0%, var(--node) 55%, color-mix(in srgb, var(--node) 78%, #000) 100%);
+  box-shadow: inset 0 -0.3rem 0 color-mix(in srgb, var(--node) 70%, #000), 0 0.5rem 1.1rem color-mix(in srgb, var(--node) 45%, rgba(4, 6, 28, 0.6));
+}
+
+.map-node::after {
+  display: none;
+}
+
+.map-node.locked {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.12)), rgba(60, 66, 110, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0.4rem 0.9rem rgba(4, 6, 28, 0.3);
+}
+
+.map-node.current,
+.map-node.fresh {
+  border-color: #fff;
+  box-shadow: inset 0 -0.3rem 0 color-mix(in srgb, var(--node) 70%, #000), 0 0 0 4px rgba(255, 255, 255, 0.55), 0 0 1.6rem 0.4rem color-mix(in srgb, var(--node) 70%, transparent);
+}
+
+.map-num {
+  color: #fff;
+  text-shadow: 0 0.08em 0 rgba(4, 6, 28, 0.35), 0 0.12em 0.3em rgba(4, 6, 28, 0.35);
+}
+
+.map-dot {
+  background: rgba(255, 255, 255, 0.55);
+  border: 0;
+  box-shadow: 0 0.15rem 0.3rem rgba(4, 6, 28, 0.25);
+}
+
+.map-dot.done {
+  background: #fff;
+  box-shadow: 0 0 0.5rem rgba(255, 255, 255, 0.8);
+}
+
+.stars.mini {
+  background: rgba(16, 20, 52, 0.75);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  box-shadow: 0 0.2rem 0.5rem rgba(4, 6, 28, 0.35);
+}
+
+.cover-title .logo-push {
+  font-size: inherit;
+}
+
+/* game banners and hints never show through a menu opened over the game */
+#app:has(.screen.dim.active) #banner,
+#app:has(.screen.dim.active) #hint,
+#app:has(.screen.dim.active) #popups {
+  opacity: 0;
+}

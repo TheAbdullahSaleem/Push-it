@@ -739,7 +739,13 @@ export class UI {
       if (skin.id === previewId) card.classList.add('previewing');
       const sw = document.createElement('div');
       sw.className = 'skin-swatch';
-      sw.style.background = hex(skin.color);
+      const thumb = this.thumbFor ? this.thumbFor(skin) : null;
+      if (thumb) {
+        sw.classList.add('thumb');
+        sw.style.background = `url(${thumb}) center / contain no-repeat, radial-gradient(circle at 50% 60%, ${hex(skin.color)}55, transparent 70%)`;
+      } else {
+        sw.style.background = hex(skin.color);
+      }
       card.appendChild(sw);
       if (!unlocked) {
         const lock = document.createElement('div');

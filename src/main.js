@@ -1,5 +1,6 @@
 import './styles.css';
 import './theme.css';
+import './glass.css';
 import { GameRenderer } from './render/renderer.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';
@@ -85,6 +86,7 @@ async function boot() {
 
   const game = new Game({ renderer, audio, input, ui, save, flags });
   game.autoQuality = autoQuality;
+  ui.thumbFor = (skin) => renderer.skinThumb(skin); // 3D portraits in the skins grid
   game.applySettings();
 
   // Audio may only start after a user gesture.

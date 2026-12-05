@@ -724,7 +724,7 @@ export class GameRenderer {
   // ---------------- skin showcase ----------------
   buildShowcase() {
     this.showScene = new THREE.Scene();
-    this.showScene.background = new THREE.Color(0x2a2350);
+    this.showScene.background = makeBackdrop();
     this.showCam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 100);
     this.showCam.position.set(0, 3.2, 9.5);
     this.showCam.lookAt(0, 1.5, 0);
@@ -735,13 +735,13 @@ export class GameRenderer {
     rim.position.set(-4, 3, -4);
     this.showScene.add(hemi, key, rim);
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.8, 2.1, 0.6, 40),
-      new THREE.MeshStandardMaterial({ color: 0x4a3f8a, roughness: 0.5, metalness: 0.2 }),
+      new THREE.CylinderGeometry(1.8, 2.1, 0.6, 48),
+      new THREE.MeshPhysicalMaterial({ color: 0x232a66, roughness: 0.3, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.25, envMap: this.envTex, envMapIntensity: 0.45 }),
     );
     ped.position.y = -0.3;
     const pedRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.85, 0.06, 8, 48),
-      new THREE.MeshStandardMaterial({ color: 0xffe14d, emissive: 0xffc800, emissiveIntensity: 0.8 }),
+      new THREE.TorusGeometry(1.85, 0.05, 8, 64),
+      new THREE.MeshStandardMaterial({ color: 0x8ff0ff, emissive: 0x3ccfff, emissiveIntensity: 1.4 }),
     );
     pedRing.rotation.x = Math.PI / 2;
     pedRing.position.y = 0.01;
@@ -766,6 +766,60 @@ export class GameRenderer {
       this.showPop = 0.5;
     }
     this.showcaseOn = true;
+  }
+
+  /** A small transparent portrait of a skin's animal (data URL), made once per skin. */
+  skinThumb(skin) {
+    this._thumbs = this._thumbs || new Map();
+    const key = `${skin.id}|${skin.color}`;
+    if (this._thumbs.has(key)) return this._thumbs.get(key);
+    const S = 192;
+    if (!this._thumbRT) {
+      this._thumbRT = new THREE.WebGLRenderTarget(S, S);
+      this._thumbRT.texture.colorSpace = THREE.SRGBColorSpace;
+      this._thumbScene = new THREE.Scene();
+      const key1 = new THREE.DirectionalLight(0xffffff, 2.8);
+      key1.position.set(2, 5, 6);
+      const rim = new THREE.DirectionalLight(0xb9d8ff, 1.6);
+      rim.position.set(-4, 2, -3);
+      this._thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x445080, 1.5), key1, rim);
+      this._thumbCam = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
+      this._thumbCam.position.set(0, 1.5, 5.4);
+      this._thumbCam.lookAt(0, 1, 0);
+      this._thumbPx = new Uint8Array(S * S * 4);
+    }
+    let url = null;
+    const blob = createBlob(skin, { shadows: false });
+    try {
+      blob.animal.rotation.y = 0.35;
+      blob.roll.rotation.set(0.35, 0.6, 0);
+      this._thumbScene.add(blob.root);
+      const r = this.renderer;
+      const prevRT = r.getRenderTarget();
+      const prevColor = r.getClearColor(new THREE.Color());
+      const prevAlpha = r.getClearAlpha();
+      r.setRenderTarget(this._thumbRT);
+      r.setClearColor(0x000000, 0);
+      r.clear();
+      r.render(this._thumbScene, this._thumbCam);
+      r.readRenderTargetPixels(this._thumbRT, 0, 0, S, S, this._thumbPx);
+      r.setRenderTarget(prevRT);
+      r.setClearColor(prevColor, prevAlpha);
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(S, S);
+      for (let y = 0; y < S; y++) img.data.set(this._thumbPx.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4); // flip
+      ctx.putImageData(img, 0, 0);
+      url = c.toDataURL('image/png');
+    } catch (err) {
+      console.warn('[render] skin portrait failed', err);
+    } finally {
+      this._thumbScene.remove(blob.root);
+      disposeBlob(blob);
+    }
+    this._thumbs.set(key, url);
+    return url;
   }
 
   hideShowcase() {
@@ -797,6 +851,29 @@ export class GameRenderer {
     }
     this.renderer.render(this.scene, this.camera);
   }
+}
+
+// skins screen: deep night-blue with a soft glow behind the pedestal
+function makeBackdrop() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 288;
+  const x = c.getContext('2d');
+  const base = x.createLinearGradient(0, 0, 0, 288);
+  base.addColorStop(0, '#1b2160');
+  base.addColorStop(1, '#0b0d26');
+  x.fillStyle = base;
+  x.fillRect(0, 0, 512, 288);
+  for (const [cx, cy, r, col] of [[150, 150, 170, 'rgba(95,227,255,0.28)'], [110, 230, 120, 'rgba(255,111,181,0.18)'], [420, 60, 160, 'rgba(120,90,255,0.18)']]) {
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 512, 288);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function makeShadowTexture() {
