@@ -1,0 +1,853 @@
+/*
+ * Push It! look: "soft pastel toy".
+ * Cream panels with a stitched seam, puffy inflated pastel buttons (mint, peach,
+ * lavender, pink, sky) with a soft pressed-in base, warm cocoa text, and round
+ * shapes everywhere. Loaded last (after styles.css, theme.css and glass.css);
+ * it only changes how things look.
+ */
+
+:root {
+  --cream: #fff8ef;
+  --cream-2: #fdeedd;
+  --seam: #ecd2b2;
+  --cocoa: #5b3f57;
+  --cocoa-soft: #8b6f86;
+  --base: #e7cfb3;
+  --mint: #78d9b4;
+  --mint-d: #3fb88d;
+  --mint-dd: #2c9270;
+  --peach: #ffb08a;
+  --peach-d: #ff8a66;
+  --peach-dd: #d8653f;
+  --lav: #b9a3ff;
+  --lav-d: #9a80f2;
+  --lav-dd: #7257cf;
+  --rose: #ffa3c9;
+  --rose-d: #f57fb0;
+  --rose-dd: #c95689;
+  --sky: #93d4ff;
+  --sky-d: #62b6f2;
+  --sky-dd: #3b8ccb;
+  --muted: #8b6f86;
+  --text-plum: 0 0.12rem 0 rgba(91, 63, 87, 0.55), 0 0.2rem 0.6rem rgba(91, 63, 87, 0.35);
+}
+
+/* ============================================================ panels */
+.panel,
+.menu-missions,
+.daily-panel {
+  position: relative;
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fffdf8 0%, var(--cream) 45%, var(--cream-2) 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 4px solid #fff;
+  border-radius: 2.2rem;
+  box-shadow: 0 0.55rem 0 var(--base), 0 1.2rem 2.4rem rgba(91, 50, 70, 0.28);
+}
+
+/* the stitched seam just inside the edge */
+.panel::before,
+.menu-missions::before,
+.daily-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0.45rem;
+  border: 2.5px dashed var(--seam);
+  border-radius: 1.75rem;
+  pointer-events: none;
+}
+
+/* titles: a puffy lavender tag */
+.panel h2,
+.daily-panel h2 {
+  display: inline-block;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  background: linear-gradient(180deg, #cdbcff 0%, var(--lav) 50%, var(--lav-d) 100%);
+  border: 3px solid #fff;
+  border-radius: 999px;
+  padding: 0.15rem 1.4rem 0.3rem;
+  margin-top: -0.2rem;
+  font-size: 1.9rem;
+  text-shadow: 0 0.12rem 0 var(--lav-dd);
+  box-shadow: 0 0.3rem 0 var(--lav-dd), 0 0.5rem 1rem rgba(114, 87, 207, 0.3);
+  transform: rotate(-1.5deg);
+}
+
+.panel h2::after,
+.daily-panel h2::after {
+  display: none;
+}
+
+.daily-panel h2 {
+  background: linear-gradient(180deg, #ffc8a9 0%, var(--peach) 50%, var(--peach-d) 100%);
+  text-shadow: 0 0.12rem 0 var(--peach-dd);
+  box-shadow: 0 0.3rem 0 var(--peach-dd), 0 0.5rem 1rem rgba(216, 101, 63, 0.3);
+}
+
+.panel h3,
+.howto-block h3 {
+  color: var(--lav-dd);
+}
+
+.panel p,
+.panel li,
+.panel td,
+.panel label,
+.panel .setting > span,
+.panel .skin-name,
+.panel .tally,
+.panel .tally-total,
+.panel .final-score,
+.panel .fail-level,
+.panel .lb-row,
+.panel .mission,
+.panel .match-row,
+.panel .lobby-slot,
+.panel .daily-note,
+.panel .online-status,
+.panel .lobby-note,
+.panel .or-line,
+.menu-missions,
+.daily-panel {
+  color: var(--cocoa);
+  text-shadow: none;
+}
+
+.muted,
+.panel .muted,
+.daily-sub,
+.skin-status,
+.stat-label,
+.mm-reset {
+  color: var(--cocoa-soft);
+}
+
+.screen.dim,
+.level-pop {
+  background: radial-gradient(circle at 50% 40%, rgba(120, 80, 120, 0.12), rgba(90, 55, 90, 0.45));
+}
+
+/* ============================================================ type & logo */
+.logo-push {
+  background: linear-gradient(180deg, #ffffff 0%, #fff6ea 55%, #ffe1ec 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0.06em 0 var(--rose-d)) drop-shadow(0 0.1em 0 var(--rose-dd)) drop-shadow(0 0.18em 0.25em rgba(91, 50, 70, 0.4));
+}
+
+.logo-3d {
+  background: linear-gradient(180deg, #c7f3e2 0%, var(--mint) 50%, var(--mint-d) 100%);
+  border: 0.07em solid #fff;
+  text-shadow: 0 0.05em 0 var(--mint-dd);
+  box-shadow: 0 0.1em 0 var(--mint-dd), 0 0.16em 0.3em rgba(44, 146, 112, 0.4);
+}
+
+.tagline {
+  color: var(--cocoa);
+  background: var(--cream);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px solid #fff;
+  box-shadow: 0 0.25rem 0 var(--base), 0 0.5rem 1rem rgba(91, 50, 70, 0.2);
+  text-shadow: none;
+}
+
+/* ============================================================ buttons */
+.btn {
+  --p-top: #fffefb;
+  --p-mid: var(--cream);
+  --p-bot: var(--cream-2);
+  --p-base: var(--base);
+  --p-ink: var(--cocoa);
+  --p-glow: rgba(91, 50, 70, 0.22);
+  color: var(--p-ink);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  border: 3px solid #fff;
+  border-radius: 999px;
+  text-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0.32rem 0 var(--p-base), 0 0.55rem 1rem var(--p-glow);
+  transition: transform 0.14s cubic-bezier(.3, 1.8, .5, 1), box-shadow 0.12s, filter 0.15s;
+}
+
+/* soft round highlight, like light on a balloon */
+.btn::before {
+  left: 12%;
+  right: auto;
+  top: 12%;
+  width: 22%;
+  height: 26%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  opacity: 0.7;
+  transform: rotate(-12deg);
+}
+
+.btn:hover,
+.btn:focus-visible {
+  filter: brightness(1.03);
+  transform: translateY(-2px) scale(1.03);
+}
+
+.btn:focus-visible {
+  box-shadow: 0 0.32rem 0 var(--p-base), 0 0 0 4px rgba(185, 163, 255, 0.6), 0 0.55rem 1rem var(--p-glow);
+}
+
+.btn:active {
+  transform: translateY(0.28rem) scale(0.98);
+  box-shadow: 0 0.04rem 0 var(--p-base), 0 0.2rem 0.4rem var(--p-glow);
+}
+
+.btn:disabled {
+  filter: grayscale(0.6) opacity(0.7);
+}
+
+.btn small {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* coloured puffy buttons: white words with a soft darker shade */
+.btn-primary,
+.btn-primary:active,
+.btn-primary:focus-visible,
+.btn-party,
+.btn-online,
+.btn-endless,
+.btn-danger {
+  --p-ink: #fff;
+  border-color: #fff;
+}
+
+.btn-primary,
+.btn-primary:active,
+.btn-primary:focus-visible {
+  --p-top: #c3f5e1;
+  --p-mid: var(--mint);
+  --p-bot: var(--mint-d);
+  --p-base: var(--mint-dd);
+  --p-glow: rgba(44, 146, 112, 0.35);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  text-shadow: 0 0.12rem 0 var(--mint-dd);
+}
+
+.btn-primary small {
+  color: #effff8;
+}
+
+.btn-party {
+  --p-top: #ffd0e3;
+  --p-mid: var(--rose);
+  --p-bot: var(--rose-d);
+  --p-base: var(--rose-dd);
+  --p-glow: rgba(201, 86, 137, 0.35);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  text-shadow: 0 0.12rem 0 var(--rose-dd);
+}
+
+.btn-online {
+  --p-top: #cdebff;
+  --p-mid: var(--sky);
+  --p-bot: var(--sky-d);
+  --p-base: var(--sky-dd);
+  --p-glow: rgba(59, 140, 203, 0.35);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  text-shadow: 0 0.12rem 0 var(--sky-dd);
+}
+
+.btn-endless {
+  --p-top: #ffd9c4;
+  --p-mid: var(--peach);
+  --p-bot: var(--peach-d);
+  --p-base: var(--peach-dd);
+  --p-glow: rgba(216, 101, 63, 0.35);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  text-shadow: 0 0.12rem 0 var(--peach-dd);
+}
+
+.btn-danger {
+  --p-top: #ffc9c9;
+  --p-mid: #ff9a9a;
+  --p-bot: #f57474;
+  --p-base: #c94b4b;
+  --p-glow: rgba(201, 75, 75, 0.35);
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  text-shadow: 0 0.12rem 0 #c94b4b;
+}
+
+.btn-big {
+  border-width: 4px;
+  box-shadow: 0 0.45rem 0 var(--p-base), 0 0.8rem 1.6rem var(--p-glow);
+}
+
+.btn-big:active {
+  box-shadow: 0 0.06rem 0 var(--p-base), 0 0.25rem 0.5rem var(--p-glow);
+}
+
+/* a gentle squishy bounce */
+@keyframes jelly {
+  0%, 66%, 100% { transform: scale(1, 1); }
+  72% { transform: scale(1.07, 0.93); }
+  79% { transform: scale(0.96, 1.05); }
+  86% { transform: scale(1.02, 0.99); }
+}
+
+.btn-small {
+  border-width: 2.5px;
+  box-shadow: 0 0.22rem 0 var(--p-base), 0 0.4rem 0.7rem var(--p-glow);
+}
+
+.btn-tool {
+  --p-top: #fffefb;
+  background: linear-gradient(180deg, var(--p-top) 0%, var(--p-mid) 50%, var(--p-bot) 100%);
+  border: 3px solid #fff;
+}
+
+.btn-tool svg {
+  filter: none;
+}
+
+.badge-dot {
+  border: 2.5px solid #fff;
+  background: var(--rose-d);
+  box-shadow: 0 0.12rem 0 var(--rose-dd);
+}
+
+.btn-icon {
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fffefb, var(--cream-2));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 0.25rem 0 var(--base), 0 0.45rem 0.8rem rgba(91, 50, 70, 0.25);
+}
+
+.btn-icon:hover {
+  background: linear-gradient(180deg, #fff, var(--cream));
+}
+
+.pop-close {
+  color: #fff;
+  background: linear-gradient(180deg, #ffc9c9, #f57474);
+  border: 3px solid #fff;
+  box-shadow: 0 0.2rem 0 #c94b4b;
+}
+
+/* ============================================================ chips & stats */
+.stat,
+.coin-pill,
+.map-stars,
+.streak-pill,
+.hud-rivals {
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fffefb, var(--cream-2));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px solid #fff;
+  text-shadow: none;
+  box-shadow: 0 0.22rem 0 var(--base), 0 0.4rem 0.8rem rgba(91, 50, 70, 0.2);
+}
+
+.stat {
+  border-radius: 1.3rem;
+}
+
+.stat-value {
+  color: var(--lav-dd);
+  text-shadow: none;
+}
+
+.coin-pill,
+.map-stars {
+  color: var(--cocoa);
+}
+
+.mm-reset {
+  background: var(--cream-2);
+  border: 0;
+  box-shadow: none;
+}
+
+kbd {
+  color: var(--cocoa);
+  background: #fff;
+  border: 2px solid var(--seam);
+  box-shadow: 0 0.14em 0 var(--seam);
+}
+
+/* rows inside panels: soft cream pockets */
+.mm-row,
+.mission,
+.lb-row,
+.lobby-slot,
+.match-row,
+.pop-features li,
+.setting,
+.howto-block,
+.skin-card {
+  color: var(--cocoa);
+  background: rgba(236, 210, 178, 0.28);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 1.2rem;
+  box-shadow: inset 0 0.12rem 0.25rem rgba(150, 110, 80, 0.12);
+}
+
+.mm-title {
+  color: var(--lav-dd);
+  text-shadow: none;
+}
+
+.mm-row.done,
+.mission.done {
+  background: rgba(120, 217, 180, 0.3);
+  border-color: var(--mint);
+  box-shadow: none;
+}
+
+.mm-reward,
+.coin-gain,
+.map-stars {
+  text-shadow: none;
+}
+
+.mm-reward {
+  color: #d98a1a;
+}
+
+.progress,
+.chest-progress {
+  background: rgba(236, 210, 178, 0.55);
+  border: 2px solid #fff;
+  border-radius: 999px;
+  box-shadow: inset 0 0.1rem 0.2rem rgba(150, 110, 80, 0.2);
+}
+
+.progress-fill,
+.chest-progress .progress-fill,
+.loadbar-fill,
+.daily-go-fill {
+  border-radius: 999px;
+  background: linear-gradient(180deg, #c3f5e1, var(--mint) 55%, var(--mint-d));
+  box-shadow: none;
+}
+
+.loadbar {
+  background: rgba(255, 248, 239, 0.4);
+  border: 3px solid #fff;
+}
+
+/* ============================================================ controls */
+.seg {
+  background: rgba(236, 210, 178, 0.45);
+  border: 2px solid #fff;
+  box-shadow: inset 0 0.12rem 0.25rem rgba(150, 110, 80, 0.15);
+}
+
+.seg-btn {
+  color: var(--cocoa-soft);
+  text-shadow: none;
+}
+
+.seg-btn.on {
+  color: #fff;
+  background: linear-gradient(180deg, #d6c8ff, var(--lav) 55%, var(--lav-d));
+  text-shadow: 0 0.1rem 0 var(--lav-dd);
+  box-shadow: 0 0.18rem 0 var(--lav-dd);
+}
+
+.toggle,
+.cycle {
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fff, var(--cream-2));
+  border: 2.5px solid #fff;
+  text-shadow: none;
+  box-shadow: 0 0.2rem 0 var(--base);
+}
+
+.toggle.on {
+  color: #fff;
+  background: linear-gradient(180deg, #c3f5e1, var(--mint) 55%, var(--mint-d));
+  border-color: #fff;
+  text-shadow: 0 0.1rem 0 var(--mint-dd);
+  box-shadow: 0 0.2rem 0 var(--mint-dd);
+}
+
+.cycle {
+  color: #fff;
+  background: linear-gradient(180deg, #cdebff, var(--sky) 55%, var(--sky-d));
+  text-shadow: 0 0.1rem 0 var(--sky-dd);
+  box-shadow: 0 0.2rem 0 var(--sky-dd);
+}
+
+.field input,
+.join-row input,
+.invite-row input,
+.lobby-panel input {
+  color: var(--cocoa);
+  background: #fff;
+  border: 2.5px solid var(--seam);
+  box-shadow: inset 0 0.12rem 0.25rem rgba(150, 110, 80, 0.15);
+}
+
+.field input::placeholder,
+.join-row input::placeholder {
+  color: #c4a8bc;
+}
+
+.field input:focus,
+.join-row input:focus {
+  border-color: var(--lav);
+  box-shadow: 0 0 0 3px rgba(185, 163, 255, 0.4);
+}
+
+.field span {
+  color: var(--cocoa-soft);
+}
+
+.lb-tab {
+  color: var(--cocoa-soft);
+}
+
+.lb-tab.on {
+  color: #fff;
+  background: linear-gradient(180deg, #d6c8ff, var(--lav) 55%, var(--lav-d));
+  box-shadow: 0 0.18rem 0 var(--lav-dd);
+}
+
+.room-code {
+  color: #fff;
+  background: linear-gradient(180deg, #cdebff, var(--sky-d));
+  border: 2.5px solid #fff;
+}
+
+/* ============================================================ skins */
+.skin-card:hover,
+.skin-card:focus-visible {
+  background: rgba(236, 210, 178, 0.45);
+}
+
+.skin-card.selected {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px rgba(120, 217, 180, 0.45);
+}
+
+.skin-card.previewing {
+  border-color: var(--lav);
+  box-shadow: 0 0 0 3px rgba(185, 163, 255, 0.5);
+}
+
+.skin-card.locked .skin-swatch {
+  filter: grayscale(1) brightness(1.15) opacity(0.45);
+}
+
+.skin-lock {
+  color: var(--cocoa-soft);
+}
+
+.skin-name {
+  color: var(--lav-dd);
+  text-shadow: none;
+}
+
+/* ============================================================ daily */
+.daily-tile {
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fffefb, var(--cream-2));
+  border: 3px solid #fff;
+  border-radius: 1.4rem;
+  box-shadow: 0 0.3rem 0 var(--base), 0 0.5rem 0.9rem rgba(91, 50, 70, 0.18);
+}
+
+.daily-day {
+  color: var(--cocoa-soft);
+}
+
+.daily-amt {
+  color: var(--cocoa);
+  text-shadow: none;
+}
+
+.daily-tile.today {
+  color: #fff;
+  background: linear-gradient(180deg, #c3f5e1, var(--mint) 55%, var(--mint-d));
+  border-color: #fff;
+  box-shadow: 0 0.35rem 0 var(--mint-dd), 0 0 0 4px rgba(120, 217, 180, 0.4), 0 0.7rem 1.4rem rgba(44, 146, 112, 0.35);
+}
+
+.daily-tile.today .daily-day,
+.daily-tile.today .daily-amt {
+  color: #fff;
+  text-shadow: 0 0.1rem 0 var(--mint-dd);
+}
+
+.daily-tile.day7 {
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.5), transparent 60%),
+    linear-gradient(175deg, #ffd0e3, var(--rose) 50%, var(--rose-d));
+  border-color: #fff;
+  box-shadow: 0 0.35rem 0 var(--rose-dd), 0 0.7rem 1.4rem rgba(201, 86, 137, 0.35);
+}
+
+.daily-tile.day7 .daily-amt,
+.daily-tile.day7 .daily-day,
+.daily-tile.day7 small {
+  color: #fff;
+  text-shadow: 0 0.1rem 0 var(--rose-dd);
+}
+
+.daily-tile.day7.today {
+  box-shadow: 0 0.35rem 0 var(--rose-dd), 0 0 0 4px rgba(255, 163, 201, 0.5), 0 0.7rem 1.6rem rgba(201, 86, 137, 0.45);
+}
+
+@keyframes todayGlow {
+  50% {
+    transform: translateY(-0.25rem) scale(1.05);
+    box-shadow: 0 0.5rem 0 var(--mint-dd), 0 0 0 5px rgba(120, 217, 180, 0.45), 0 0.9rem 1.6rem rgba(44, 146, 112, 0.4);
+  }
+}
+
+.coin,
+.coin-pile i {
+  border: 0.07em solid #c9781a;
+}
+
+/* ============================================================ HUD (over the game) */
+.hud-level,
+.hud-score {
+  color: #fff;
+  text-shadow: var(--text-plum);
+}
+
+.hud-world,
+.hud-rivals-label {
+  color: #fff;
+  text-shadow: 0 0.1rem 0.3rem rgba(91, 63, 87, 0.7);
+}
+
+.rival-dot {
+  border: 2.5px solid #fff;
+  box-shadow: 0 0.12rem 0 rgba(150, 110, 80, 0.35);
+}
+
+.banner {
+  color: #fff;
+  text-shadow: 0 0.06em 0 var(--rose-d), 0 0.1em 0 var(--rose-dd), 0 0.18em 0.4em rgba(91, 50, 70, 0.45);
+}
+
+.banner .sub {
+  text-shadow: var(--text-plum);
+}
+
+.toast,
+.hint,
+.coach-card {
+  color: var(--cocoa);
+  background: var(--cream);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px solid #fff;
+  text-shadow: none;
+  box-shadow: 0 0.3rem 0 var(--base), 0 0.6rem 1.2rem rgba(91, 50, 70, 0.25);
+}
+
+.toast,
+.hint {
+  border-radius: 999px;
+}
+
+.coach-card {
+  border-radius: 1.6rem;
+}
+
+.coach-title {
+  color: var(--lav-dd);
+}
+
+.coach-text {
+  color: var(--cocoa);
+}
+
+.dash-meter,
+.power-chip {
+  color: var(--cocoa);
+  background: var(--cream);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px solid #fff;
+  box-shadow: 0 0.22rem 0 var(--base);
+}
+
+.dash-meter span {
+  color: var(--cocoa);
+  text-shadow: none;
+}
+
+.dash-fill {
+  background: linear-gradient(180deg, #cdebff, var(--sky) 55%, var(--sky-d));
+}
+
+.dash-meter.ready {
+  border-color: #fff;
+  box-shadow: 0 0.22rem 0 var(--base), 0 0 0 4px rgba(147, 212, 255, 0.5);
+}
+
+.dash-btn {
+  color: #fff;
+  background: radial-gradient(circle at 40% 30%, #ffd0e3, var(--rose) 50%, var(--rose-d));
+  border: 4px solid #fff;
+  text-shadow: 0 0.12rem 0 var(--rose-dd);
+  box-shadow: 0 0.4rem 0 var(--rose-dd), 0 0.7rem 1.2rem rgba(201, 86, 137, 0.35);
+}
+
+.dash-btn.pressed {
+  box-shadow: 0 0.1rem 0 var(--rose-dd), 0 0.3rem 0.5rem rgba(201, 86, 137, 0.3);
+}
+
+.stick-base {
+  background: rgba(255, 248, 239, 0.35);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+}
+
+.stick-knob {
+  background: radial-gradient(circle at 40% 32%, #fff, var(--cream-2) 75%);
+  border: 3px solid #fff;
+  box-shadow: 0 0.3rem 0 var(--base), 0 0.5rem 1rem rgba(91, 50, 70, 0.3);
+}
+
+.plabel {
+  color: var(--cocoa);
+  background: var(--cream);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0.18rem 0 var(--base);
+}
+
+.plabel.you {
+  color: #fff;
+  background: linear-gradient(180deg, #c3f5e1, var(--mint-d));
+  text-shadow: 0 0.1rem 0 var(--mint-dd);
+}
+
+/* ============================================================ results */
+.tally-total,
+.final-score {
+  color: var(--lav-dd);
+  text-shadow: none;
+}
+
+.new-best {
+  color: #fff;
+  background: linear-gradient(180deg, #ffd0e3, var(--rose-d));
+  border: 3px solid #fff;
+  text-shadow: 0 0.1rem 0 var(--rose-dd);
+  box-shadow: 0 0.25rem 0 var(--rose-dd);
+}
+
+.bonus-note,
+.goal-note {
+  color: var(--lav-dd);
+}
+
+.pop-world {
+  border: 2.5px solid #fff;
+  box-shadow: 0 0.2rem 0 rgba(150, 110, 80, 0.35);
+}
+
+/* ============================================================ level map */
+.map-header,
+.map-footer {
+  color: var(--cocoa);
+  background: linear-gradient(180deg, #fffefb, var(--cream-2));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-bottom: 4px solid #fff;
+  box-shadow: 0 0.3rem 0 var(--base), 0 0.6rem 1.2rem rgba(91, 50, 70, 0.2);
+}
+
+.map-footer {
+  border-bottom: 0;
+  border-top: 4px solid #fff;
+  box-shadow: 0 -0.3rem 0 var(--base), 0 -0.6rem 1.2rem rgba(91, 50, 70, 0.2);
+}
+
+.map-title {
+  color: var(--lav-dd);
+  text-shadow: none;
+}
+
+.chest-bar {
+  background: rgba(255, 248, 239, 0.85);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 3px solid #fff;
+}
+
+.chest-text {
+  color: var(--cocoa);
+  text-shadow: none;
+}
+
+.map-band-label {
+  border: 3px solid #fff;
+  text-shadow: 0 0.1rem 0 rgba(91, 63, 87, 0.35);
+  box-shadow: 0 0.25rem 0 rgba(91, 63, 87, 0.25), 0 0.5rem 1rem rgba(91, 50, 70, 0.2);
+}
+
+/* level tiles: puffy pastel cushions */
+.map-node {
+  border: 3.5px solid #fff;
+  border-radius: 1.6rem;
+  background:
+    radial-gradient(60% 40% at 32% 22%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--node) 55%, #fff) 0%, color-mix(in srgb, var(--node) 80%, #fff) 60%, var(--node) 100%);
+  box-shadow: 0 0.35rem 0 color-mix(in srgb, var(--node) 70%, #5b3f57), 0 0.7rem 1.1rem rgba(91, 50, 70, 0.25);
+}
+
+.map-node.locked {
+  color: var(--cocoa-soft);
+  border-color: #fff;
+  background: linear-gradient(180deg, #fffefb, var(--cream-2));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0.3rem 0 var(--base), 0 0.6rem 1rem rgba(91, 50, 70, 0.2);
+}
+
+.map-node.current,
+.map-node.fresh {
+  border-color: #fff;
+  box-shadow: 0 0.35rem 0 color-mix(in srgb, var(--node) 70%, #5b3f57), 0 0 0 5px rgba(255, 255, 255, 0.7), 0 0 1.4rem 0.5rem color-mix(in srgb, var(--node) 55%, transparent);
+}
+
+.map-num {
+  color: #fff;
+  text-shadow: 0 0.08em 0 color-mix(in srgb, var(--node) 60%, #5b3f57);
+}
+
+.map-node.locked .map-num {
+  color: var(--cocoa-soft);
+  text-shadow: none;
+}
+
+.map-dot {
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0.12rem 0 rgba(91, 63, 87, 0.2);
+}
+
+.map-dot.done {
+  background: #fff;
+  box-shadow: 0 0.12rem 0 rgba(91, 63, 87, 0.3);
+}
+
+.stars.mini {
+  background: var(--cream);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0.15rem 0 var(--base);
+}

@@ -845,5 +845,5 @@ kbd {
 #app:has(.screen.dim.active) #banner,
 #app:has(.screen.dim.active) #hint,
 #app:has(.screen.dim.active) #popups {
-  opacity: 0;
+  visibility: hidden; /* the banner animation owns its opacity */
 }

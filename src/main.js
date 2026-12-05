@@ -1,6 +1,7 @@
 import './styles.css';
 import './theme.css';
 import './glass.css';
+import './toy.css';
 import { GameRenderer } from './render/renderer.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';

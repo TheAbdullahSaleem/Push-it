@@ -736,12 +736,12 @@ export class GameRenderer {
     this.showScene.add(hemi, key, rim);
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(1.8, 2.1, 0.6, 48),
-      new THREE.MeshPhysicalMaterial({ color: 0x232a66, roughness: 0.3, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.25, envMap: this.envTex, envMapIntensity: 0.45 }),
+      new THREE.MeshPhysicalMaterial({ color: 0xffeedd, roughness: 0.6, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.5, envMap: this.envTex, envMapIntensity: 0.3 }),
     );
     ped.position.y = -0.3;
     const pedRing = new THREE.Mesh(
       new THREE.TorusGeometry(1.85, 0.05, 8, 64),
-      new THREE.MeshStandardMaterial({ color: 0x8ff0ff, emissive: 0x3ccfff, emissiveIntensity: 1.4 }),
+      new THREE.MeshStandardMaterial({ color: 0x78d9b4, roughness: 0.4 }),
     );
     pedRing.rotation.x = Math.PI / 2;
     pedRing.position.y = 0.01;
@@ -860,11 +860,11 @@ function makeBackdrop() {
   c.height = 288;
   const x = c.getContext('2d');
   const base = x.createLinearGradient(0, 0, 0, 288);
-  base.addColorStop(0, '#1b2160');
-  base.addColorStop(1, '#0b0d26');
+  base.addColorStop(0, '#fbe3ef');
+  base.addColorStop(1, '#e2d9ff');
   x.fillStyle = base;
   x.fillRect(0, 0, 512, 288);
-  for (const [cx, cy, r, col] of [[150, 150, 170, 'rgba(95,227,255,0.28)'], [110, 230, 120, 'rgba(255,111,181,0.18)'], [420, 60, 160, 'rgba(120,90,255,0.18)']]) {
+  for (const [cx, cy, r, col] of [[150, 150, 170, 'rgba(255,255,255,0.7)'], [110, 250, 140, 'rgba(255,176,138,0.3)'], [430, 60, 170, 'rgba(147,212,255,0.35)']]) {
     const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, col);
     g.addColorStop(1, 'rgba(0,0,0,0)');
