@@ -177,9 +177,17 @@ class Platform {
 
   updateRoom(room, joinable) {
     this.safe((S) => S.game.updateRoom && S.game.updateRoom({ roomId: room, isJoinable: joinable, inviteParams: { room } }));
+    // CrazyGames' own Invite button next to the game, while friends can still join
+    if (joinable) this.safe((S) => S.game.showInviteButton && S.game.showInviteButton({ room }));
+    else this.hideInviteButton();
+  }
+
+  hideInviteButton() {
+    this.safe((S) => S.game.hideInviteButton && S.game.hideInviteButton());
   }
 
   leftRoom() {
+    this.hideInviteButton();
     this.safe((S) => S.game.leftRoom && S.game.leftRoom());
   }
 
