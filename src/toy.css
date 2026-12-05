@@ -851,3 +851,93 @@ kbd {
   border: 2.5px solid #fff;
   box-shadow: 0 0.15rem 0 var(--base);
 }
+
+/* ============================================================ flat finish
+ * Solid colours only: no shine, no gradients. Rounded squares instead of
+ * pills. A solid darker base under each button keeps it pressable. */
+.btn::before,
+.map-node::after {
+  display: none;
+}
+
+.btn,
+.btn-tool,
+.btn-icon,
+.toggle,
+.cycle,
+.seg-btn.on,
+.lb-tab.on,
+.daily-tile,
+.stat,
+.coin-pill,
+.map-stars,
+.streak-pill,
+.hud-rivals,
+.tagline,
+.panel h2,
+.daily-panel h2,
+.progress-fill,
+.chest-progress .progress-fill,
+.loadbar-fill,
+.daily-go-fill,
+.dash-fill,
+.new-best,
+.room-code,
+.plabel.you,
+.pop-close {
+  background-image: none !important;
+}
+
+.btn { background-color: var(--cream); border-radius: 1rem; }
+.btn-small { border-radius: 0.8rem; }
+.btn-big { border-radius: 1.3rem; }
+.btn-primary, .btn-primary:active, .btn-primary:focus-visible { background-color: var(--mint); }
+.btn-party { background-color: var(--rose); }
+.btn-online { background-color: var(--sky); }
+.btn-endless { background-color: var(--peach); }
+.btn-danger { background-color: #f57474; }
+.btn-icon { background-color: #fff; border-radius: 0.9rem; }
+
+.toggle, .cycle { background-color: #fff; border-radius: 0.7rem; }
+.toggle.on { background-color: var(--mint); }
+.cycle { background-color: var(--sky); }
+.seg-btn { border-radius: 0.6rem; }
+.seg { border-radius: 0.8rem; }
+.seg-btn.on, .lb-tab.on { background-color: var(--lav); border-radius: 0.6rem; }
+
+.panel h2, .daily-panel h2 { background-color: var(--lav); border-radius: 0.9rem; }
+.daily-panel h2 { background-color: var(--peach); }
+
+.stat, .coin-pill, .map-stars, .streak-pill, .hud-rivals, .tagline { background-color: #fff; }
+.coin-pill, .map-stars, .streak-pill, .hud-rivals, .tagline { border-radius: 0.8rem; }
+
+.daily-tile { background-color: #fff; }
+.daily-tile.today { background-color: var(--mint); }
+.daily-tile.day7 { background: var(--rose) !important; }
+
+.progress-fill, .chest-progress .progress-fill, .loadbar-fill, .daily-go-fill { background-color: var(--mint); }
+.dash-fill { background-color: var(--sky); }
+.new-best { background-color: var(--rose-d); }
+.room-code { background-color: var(--sky-d); }
+.plabel.you { background-color: var(--mint-d); }
+.pop-close { background-color: #f57474; }
+
+.map-header, .map-footer { background: var(--cream); }
+
+/* level tiles: flat rounded squares in the world colour */
+.map-node {
+  background: var(--node) !important;
+  border-radius: 1rem;
+}
+
+.map-node.locked {
+  background: #fff !important;
+}
+
+.dash-btn {
+  background: var(--rose);
+}
+
+.stick-knob {
+  background: #fff;
+}
