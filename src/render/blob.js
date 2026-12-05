@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // Procedural "blob" fighters: a glossy sphere with eyes and an optional accessory.
 // The root group sits on the floor; `squash` scales from the floor up.
@@ -125,54 +126,281 @@ function addAccessory(parent, acc, skin) {
   return group;
 }
 
+// ---------------- animals ----------------
+// Each fighter is a little animal riding inside a glass ball. The ball rolls with
+// the movement; the animal stays upright and turns to face where it is going.
+// Everything is built from simple shapes in code (no downloads, tiny size).
+
+export const ANIMALS = ['cat', 'fox', 'bunny', 'bear', 'panda', 'frog', 'penguin', 'pig', 'chick', 'robot'];
+
+/** Bots carry only a colour + accessory: pick an animal from them, the same every time. */
+export function animalFor(skin) {
+  if (skin.animal && ANIMALS.includes(skin.animal)) return skin.animal;
+  const h = ((skin.color >>> 0) * 2654435761 + (skin.acc || '').length * 97) >>> 0;
+  return ANIMALS[(h >>> 7) % ANIMALS.length];
+}
+
+let envMap = null;
+/** The renderer hands over its reflection map; glass made afterwards uses it. */
+export function setBlobEnvironment(tex) {
+  envMap = tex;
+}
+
+const tmpCol = new THREE.Color();
+function shade(hex, l) {
+  return tmpCol.set(hex).offsetHSL(0, 0, l).getHex();
+}
+
+function mesh(geoKey, make, mat, x, y, z, sx = 1, sy = 1, sz = 1) {
+  const o = new THREE.Mesh(g(geoKey, make), mat);
+  o.position.set(x, y, z);
+  o.scale.set(sx, sy, sz);
+  return o;
+}
+
+const sphere = (k, r, w = 20, h = 14) => [k, () => new THREE.SphereGeometry(r, w, h)];
+
+function buildAnimal(kind, skin, mat, shadows) {
+  const a = new THREE.Group();
+  const col = skin.color;
+  const light = m(`light-${col}-${skin.metal || 0}`, () => new THREE.MeshStandardMaterial({ color: shade(col, 0.22), roughness: 0.55, metalness: (skin.metal || 0) * 0.5, envMap, envMapIntensity: 0.45 }));
+  const white = m('aWhite', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+  const black = m('aBlack', () => new THREE.MeshStandardMaterial({ color: 0x15151f, roughness: 0.25 }));
+  const pink = m('aPink', () => new THREE.MeshStandardMaterial({ color: 0xff8fb1, roughness: 0.6 }));
+  const orange = m('aOrange', () => new THREE.MeshStandardMaterial({ color: 0xffa424, roughness: 0.45 }));
+  const blush = m('blush', () => new THREE.MeshStandardMaterial({ color: 0xff7aa0, roughness: 0.8, transparent: true, opacity: 0.65 }));
+
+  const HY = 1.2; // head centre
+  const HR = kind === 'frog' ? 0.44 : 0.42;
+  // body + feet
+  const body = mesh(...sphere('aBody', 0.42, 24, 16), mat, 0, 0.6, 0, 1, 0.95, 0.9);
+  const belly = mesh(...sphere('aBelly', 0.3, 18, 12), kind === 'penguin' || kind === 'panda' ? white : light, 0, 0.56, 0.2, 1, 1.05, 0.7);
+  a.add(body, belly);
+  const footMat = kind === 'penguin' || kind === 'chick' ? orange : kind === 'panda' ? black : mat;
+  const feet = [];
+  for (const s of [-1, 1]) {
+    const foot = mesh(...sphere('aFoot', 0.14, 12, 8), footMat, 0.2 * s, 0.17, 0.08, 1, 0.65, 1.3);
+    const arm = mesh(...sphere('aArm', 0.12, 12, 8), kind === 'panda' ? black : mat, 0.4 * s, 0.68, 0.06, 0.8, 1.3, 0.8);
+    arm.rotation.z = 0.5 * s;
+    a.add(foot, arm);
+    feet.push(foot);
+  }
+  // head
+  const head = new THREE.Group();
+  head.position.y = HY;
+  a.add(head);
+  if (kind === 'robot') {
+    head.add(mesh('aBox', () => new RoundedBoxGeometry(0.82, 0.68, 0.7, 4, 0.14), mat, 0, 0, 0));
+    const screen = m('aScreen', () => new THREE.MeshStandardMaterial({ color: 0x0d1b2a, roughness: 0.2, metalness: 0.4 }));
+    head.add(mesh('aScreenG', () => new RoundedBoxGeometry(0.62, 0.42, 0.05, 3, 0.06), screen, 0, 0.01, 0.35));
+    const glow = m('aGlow', () => new THREE.MeshStandardMaterial({ color: 0x6ff7ff, emissive: 0x39e6ff, emissiveIntensity: 2.2 }));
+    for (const s of [-1, 1]) head.add(mesh(...sphere('aLed', 0.07, 10, 8), glow, 0.14 * s, 0.03, 0.38, 1, 1.3, 0.4));
+    head.add(mesh('aBolt', () => new THREE.CylinderGeometry(0.06, 0.06, 0.16, 10).rotateZ(Math.PI / 2), light, 0.45, 0, 0));
+    head.add(mesh('aBolt', null, light, -0.45, 0, 0));
+    return finish();
+  }
+  head.add(mesh(...sphere('aHead', HR, 26, 18), mat, 0, 0, 0, kind === 'frog' ? 1.18 : 1.05, kind === 'frog' ? 0.82 : 0.95, 1));
+
+  // eyes (big and cute)
+  const eyeY = kind === 'frog' ? 0.3 : 0.06;
+  const eyeX = kind === 'frog' ? 0.22 : 0.16;
+  const eyeZ = kind === 'frog' ? 0.12 : HR * 0.86;
+  const pupils = [];
+  for (const s of [-1, 1]) {
+    if (kind === 'frog') head.add(mesh(...sphere('aFrogLid', 0.15, 14, 10), mat, eyeX * s, eyeY - 0.02, eyeZ - 0.02));
+    if (kind === 'panda') {
+      const patch = mesh(...sphere('aPatch', 0.12, 12, 10), black, eyeX * s, eyeY - 0.01, eyeZ - 0.03, 0.9, 1.15, 0.5);
+      patch.rotation.z = -0.5 * s;
+      head.add(patch);
+    }
+    const ew = kind === 'frog' ? 0.11 : 0.085;
+    head.add(mesh(...sphere(`aEyeW${ew}`, ew, 14, 10), white, eyeX * s, eyeY, eyeZ + 0.03, 1, 1.15, 0.6));
+    const pupil = mesh(...sphere('aPupil', 0.06, 12, 10), black, eyeX * s, eyeY - 0.005, eyeZ + 0.075, 1, 1.2, 0.6);
+    const shine = mesh(...sphere('aShine', 0.022, 8, 6), white, eyeX * s + 0.022, eyeY + 0.03, eyeZ + 0.11);
+    head.add(pupil, shine);
+    pupils.push(pupil);
+    if (kind !== 'robot') head.add(mesh(...sphere('aCheek', 0.07, 10, 8), blush, 0.27 * s, -0.12, HR * 0.7, 1, 0.6, 0.4));
+  }
+
+  // ears, snouts, beaks
+  switch (kind) {
+    case 'cat':
+    case 'fox': {
+      const big = kind === 'fox' ? 1.25 : 1;
+      for (const s of [-1, 1]) {
+        const ear = mesh('aEar', () => new THREE.ConeGeometry(0.13, 0.28, 4), mat, 0.24 * s, 0.32, -0.02, big, big, 0.6);
+        ear.rotation.z = -0.35 * s;
+        const inner = mesh('aEar', null, kind === 'fox' ? black : pink, 0.235 * s, 0.31, 0.03, big * 0.55, big * 0.6, 0.35);
+        inner.rotation.z = -0.35 * s;
+        head.add(ear, inner);
+      }
+      if (kind === 'fox') {
+        head.add(mesh('aSnout', () => new THREE.ConeGeometry(0.13, 0.3, 14).rotateX(Math.PI / 2), white, 0, -0.1, HR * 0.85, 1, 0.75, 1));
+        head.add(mesh(...sphere('aNose', 0.045, 10, 8), black, 0, -0.08, HR * 0.85 + 0.15));
+        const tail = mesh('aTail', () => new THREE.ConeGeometry(0.16, 0.6, 12).rotateX(-Math.PI / 2 - 0.6), mat, 0, 0.55, -0.48);
+        a.add(tail, mesh(...sphere('aTailTip', 0.09, 10, 8), white, 0, 0.78, -0.72));
+      } else {
+        head.add(mesh(...sphere('aNose', 0.045, 10, 8), pink, 0, -0.05, HR * 0.95));
+      }
+      break;
+    }
+    case 'bunny':
+      for (const s of [-1, 1]) {
+        const ear = mesh('aLongEar', () => new THREE.CapsuleGeometry(0.075, 0.34, 6, 12), mat, 0.13 * s, 0.44, -0.04);
+        ear.rotation.z = -0.18 * s;
+        const inner = mesh('aLongEar', null, pink, 0.13 * s, 0.44, 0.0, 0.55, 0.85, 0.5);
+        inner.rotation.z = -0.18 * s;
+        head.add(ear, inner);
+      }
+      head.add(mesh(...sphere('aNose', 0.045, 10, 8), pink, 0, -0.06, HR * 0.95));
+      break;
+    case 'bear':
+    case 'panda':
+      for (const s of [-1, 1]) head.add(mesh(...sphere('aRoundEar', 0.12, 14, 10), kind === 'panda' ? black : mat, 0.28 * s, 0.3, -0.04, 1, 1, 0.6));
+      head.add(mesh(...sphere('aMuzzle', 0.14, 14, 10), kind === 'panda' ? white : light, 0, -0.12, HR * 0.78, 1.2, 0.85, 0.8));
+      head.add(mesh(...sphere('aNose', 0.045, 10, 8), black, 0, -0.07, HR * 0.78 + 0.11, 1.3, 0.9, 1));
+      break;
+    case 'pig':
+      for (const s of [-1, 1]) {
+        const ear = mesh('aEar', () => new THREE.ConeGeometry(0.13, 0.28, 4), mat, 0.25 * s, 0.3, 0.04, 1, 0.8, 0.6);
+        ear.rotation.set(0.5, 0, -0.5 * s);
+        head.add(ear);
+      }
+      head.add(mesh('aPigNose', () => new THREE.CylinderGeometry(0.12, 0.12, 0.1, 18).rotateX(Math.PI / 2), light, 0, -0.1, HR * 0.95, 1, 0.8, 1));
+      for (const s of [-1, 1]) head.add(mesh(...sphere('aNostril', 0.025, 8, 6), black, 0.045 * s, -0.1, HR * 0.95 + 0.05));
+      break;
+    case 'penguin':
+    case 'chick':
+      head.add(mesh('aBeak', () => new THREE.ConeGeometry(0.08, 0.2, 10).rotateX(Math.PI / 2), orange, 0, -0.08, HR * 0.95, 1.2, 0.8, 1));
+      if (kind === 'penguin') head.add(mesh(...sphere('aFace', 0.3, 18, 12), white, 0, -0.04, 0.18, 1, 0.9, 0.7));
+      if (kind === 'chick') for (const k of [-1, 0, 1]) {
+        const tuft = mesh(...sphere('aTuft', 0.07, 8, 6), mat, 0.06 * k, HR + 0.02, 0, 0.6, 1.4, 0.6);
+        tuft.rotation.z = -0.4 * k;
+        head.add(tuft);
+      }
+      break;
+    case 'frog':
+      head.add(mesh('aSmile', () => new THREE.TorusGeometry(0.13, 0.016, 6, 20, Math.PI), black, 0, -0.07, HR * 0.86, 1, 0.8, 1));
+      head.children[head.children.length - 1].rotation.z = Math.PI;
+      break;
+    default:
+      break;
+  }
+  return finish();
+
+  function finish() {
+    a.traverse((o) => {
+      if (o.isMesh) o.castShadow = false;
+    });
+    body.castShadow = shadows;
+    return { group: a, head, feet };
+  }
+}
+
 /**
- * @param {{color:number, acc?:string, metal?:number, rough?:number, emissive?:number}} skin
+ * @param {{color:number, acc?:string, metal?:number, rough?:number, emissive?:number, animal?:string}} skin
  */
 export function createBlob(skin, { shadows = true } = {}) {
   const root = new THREE.Group();
-  const squash = new THREE.Group();
+  const squash = new THREE.Group(); // scales from the floor up (squash and size)
   root.add(squash);
 
   const mat = new THREE.MeshStandardMaterial({
     color: skin.color,
-    roughness: skin.rough ?? 0.32,
+    roughness: skin.rough ?? 0.5,
     metalness: skin.metal ?? 0.05,
     emissive: skin.emissive ?? 0x000000,
-    transparent: false,
+    envMap,
+    envMapIntensity: skin.metal ? 1.2 : 0.45,
   });
-  const body = new THREE.Mesh(g('body', () => new THREE.SphereGeometry(1, 32, 22)), mat);
-  body.position.y = 1;
-  body.castShadow = shadows;
-  squash.add(body);
 
-  const face = new THREE.Group();
-  squash.add(face);
-  const white = m('eyeWhite', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }));
-  const black = m('pupil', () => new THREE.MeshStandardMaterial({ color: 0x15151f, roughness: 0.2 }));
-  const blush = m('blush', () => new THREE.MeshStandardMaterial({ color: 0xff7aa0, roughness: 0.8, transparent: true, opacity: 0.6 }));
-  const pupils = [];
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(g('eye', () => new THREE.SphereGeometry(0.27, 16, 12)), white);
-    eye.position.set(0.34 * s, 1.3, 0.8);
-    eye.scale.set(1, 1.15, 0.7);
-    const pupil = new THREE.Mesh(g('pupilG', () => new THREE.SphereGeometry(0.14, 12, 10)), black);
-    pupil.position.set(0.35 * s, 1.3, 0.99);
-    pupil.scale.set(1, 1.1, 0.6);
-    const cheek = new THREE.Mesh(g('cheek', () => new THREE.SphereGeometry(0.13, 10, 8)), blush);
-    cheek.position.set(0.6 * s, 1.0, 0.72);
-    cheek.scale.set(1, 0.6, 0.35);
-    face.add(eye, pupil, cheek);
-    pupils.push(pupil);
+  // the rider
+  const animal = new THREE.Group(); // turns to face the movement
+  squash.add(animal);
+  const kind = animalFor(skin);
+  const built = buildAnimal(kind, skin, mat, shadows);
+  built.group.position.y = 0.08;
+  built.group.scale.setScalar(1.1);
+  animal.add(built.group);
+  const acc = addAccessory(built.head, skin.acc || 'none', skin);
+  // the accessories were made for a head about twice this size, sitting at y 1.5
+  acc.scale.setScalar(0.56);
+  acc.position.y = skin.acc === 'halo' || skin.acc === 'antenna' ? -0.86 : -0.67; // keep tall ones inside the glass
+
+  // the glass ball, with two coloured bands so you can see it roll
+  const ball = new THREE.Group();
+  ball.position.y = 1;
+  squash.add(ball);
+  const glass = new THREE.Mesh(
+    g('glass', () => new THREE.SphereGeometry(1, 48, 32)),
+    new THREE.MeshPhysicalMaterial({
+      color: shade(skin.color, 0.3),
+      metalness: 0,
+      roughness: 0.04,
+      transparent: true,
+      opacity: 0.16,
+      clearcoat: 1,
+      clearcoatRoughness: 0.04,
+      envMap,
+      envMapIntensity: 1.6,
+      depthWrite: false,
+    }),
+  );
+  glass.renderOrder = 3;
+  glass.castShadow = shadows;
+  ball.add(glass);
+  // a bright edge, strongest where the glass is seen side-on
+  const rim = new THREE.Mesh(g('glassRim', () => new THREE.SphereGeometry(1.004, 40, 28)), rimMaterial(skin.color));
+  rim.renderOrder = 4;
+  ball.add(rim);
+  const roll = new THREE.Group(); // turns as the ball rolls
+  ball.add(roll);
+  const bandMat = new THREE.MeshStandardMaterial({ color: skin.color, roughness: 0.3, metalness: Math.max(0.15, skin.metal || 0), emissive: skin.emissive ?? 0x000000, envMap, envMapIntensity: 0.8 });
+  for (const r of [0, Math.PI / 2]) {
+    const band = new THREE.Mesh(g('ballBand', () => new THREE.TorusGeometry(1.0, 0.05, 8, 56)), bandMat);
+    band.rotation.y = r;
+    roll.add(band);
   }
-  const acc = addAccessory(squash, skin.acc || 'none', skin);
+  const hub = new THREE.Mesh(g('ballHub', () => new THREE.SphereGeometry(0.075, 10, 8)), bandMat);
+  for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]) {
+    const h = hub.clone();
+    h.position.set(x, y, z);
+    roll.add(h);
+  }
 
-  return { root, squash, body, mat, face, pupils, acc };
+  return { root, squash, body: glass, mat, bandMat, glassMat: glass.material, rimMat: rim.material, animal, rider: built.group, feet: built.feet, roll, acc, kind };
+}
+
+function rimMaterial(color) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) }, uPower: { value: 2.2 }, uAlpha: { value: 0.95 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uPower; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
+      void main() { float f = pow(1.0 - max(dot(normalize(vN), normalize(vV)), 0.0), uPower); gl_FragColor = vec4(uColor, f * uAlpha); }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+const rollAxis = new THREE.Vector3();
+const rollQ = new THREE.Quaternion();
+/** Rolls the ball's bands by the distance moved (world-space axis). */
+export function rollBlob(blob, vx, vz, dt, radius) {
+  const sp = Math.hypot(vx, vz);
+  if (sp < 0.01) return;
+  rollAxis.set(vz / sp, 0, -vx / sp);
+  rollQ.setFromAxisAngle(rollAxis, (sp * dt) / Math.max(0.3, radius));
+  blob.roll.quaternion.premultiply(rollQ);
 }
 
 export function disposeBlob(blob) {
   blob.mat.dispose();
+  blob.bandMat.dispose();
+  blob.glassMat.dispose();
+  blob.rimMat.dispose();
   blob.root.traverse((o) => {
-    if (o.isMesh && o.material && !Object.values(sharedMats).includes(o.material) && o.material !== blob.mat) {
+    if (o.isMesh && o.material && !Object.values(sharedMats).includes(o.material) && ![blob.mat, blob.bandMat, blob.glassMat, blob.rimMat].includes(o.material)) {
       o.material.dispose();
     }
   });

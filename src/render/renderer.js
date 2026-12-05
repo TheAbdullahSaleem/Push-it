@@ -3,7 +3,9 @@ import { THEMES } from '../sim/levels.js';
 import { TILE, WARN_TIME } from '../sim/arena.js';
 import { introDrop } from '../sim/sim.js';
 import { PLAYER_COLORS as PLAYER_RING_COLORS } from '../config.js';
-import { createBlob, disposeBlob } from './blob.js';
+import { createBlob, disposeBlob, rollBlob, setBlobEnvironment } from './blob.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Particles, Rings } from './effects.js';
 import { createSky, createAbyss, createDecorations } from './env.js';
 
@@ -52,6 +54,13 @@ export class GameRenderer {
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.hemi, this.sun, this.sun.target);
+
+    // soft studio reflections: glass balls, metal skins and a little on everything
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    setBlobEnvironment(this.envTex);
+    this.shadowTex = makeShadowTexture();
 
     this.world = new THREE.Group(); // per-level content
     this.scene.add(this.world);
@@ -122,7 +131,11 @@ export class GameRenderer {
 
     for (const f of sim.fighters) {
       const blob = createBlob(f.skin, { shadows: this.quality === 'high' });
-      const view = { blob, hidden: false, trailT: 0, landed: false };
+      const view = { blob, hidden: false, trailT: 0, landed: false, step: Math.random() * 6 };
+      // a soft round shadow on the floor (always, also without real shadows)
+      view.shadow = new THREE.Mesh(this.sharedGeo('blobShadow', () => new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.55 }));
+      view.shadow.renderOrder = 1;
+      this.world.add(view.shadow);
       if (f.human) {
         // solo: yellow ring; party: each player's own colour
         const color = sim.party ? PLAYER_RING_COLORS[f.playerIndex] : 0xffe14d;
@@ -164,9 +177,9 @@ export class GameRenderer {
   buildTiles(sim, theme) {
     const tiles = sim.arena.tiles;
     const n = tiles.length;
-    const topGeo = new THREE.BoxGeometry(TILE * 0.97, 0.55, TILE * 0.97);
+    const topGeo = new RoundedBoxGeometry(TILE * 0.97, 0.55, TILE * 0.97, 2, 0.09);
     topGeo.translate(0, -0.275, 0);
-    const topMat = new THREE.MeshStandardMaterial({ roughness: theme === THEMES.glacier ? 0.15 : 0.75, metalness: theme === THEMES.neon ? 0.3 : 0 });
+    const topMat = new THREE.MeshStandardMaterial({ map: this.tileTexture(), roughness: theme === THEMES.glacier ? 0.15 : 0.75, metalness: theme === THEMES.neon ? 0.3 : 0 });
     const rockGeo = new THREE.CylinderGeometry(TILE * 0.66, TILE * 0.16, 2.2, 6);
     rockGeo.rotateY(Math.PI / 6);
     rockGeo.translate(0, -0.55 - 1.1, 0);
@@ -198,6 +211,39 @@ export class GameRenderer {
       this.tileTop.material.emissive = new THREE.Color(0x120830);
     }
     this.tileVersion = -1;
+  }
+
+  // soft detail on every tile: speckles and a darker inner edge, tinted by each tile's colour
+  tileTexture() {
+    if (this._tileTex) return this._tileTex;
+    const N = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const x = c.getContext('2d');
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, N, N);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 140; k++) {
+      const v = 225 + Math.floor(rnd() * 30);
+      x.fillStyle = `rgba(${v},${v},${v},0.9)`;
+      x.beginPath();
+      x.ellipse(rnd() * N, rnd() * N, 1 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2);
+      x.fill();
+    }
+    const edge = x.createRadialGradient(N / 2, N / 2, N * 0.3, N / 2, N / 2, N * 0.75);
+    edge.addColorStop(0, 'rgba(0,0,0,0)');
+    edge.addColorStop(1, 'rgba(0,0,30,0.16)');
+    x.fillStyle = edge;
+    x.fillRect(0, 0, N, N);
+    x.fillStyle = 'rgba(255,255,255,0.35)';
+    x.fillRect(4, 4, N - 8, 3);
+    x.fillRect(4, 4, 3, N - 8);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    this._tileTex = t;
+    return t;
   }
 
   setTileMatrix(t, dy, rx, rz, scale) {
@@ -389,15 +435,32 @@ export class GameRenderer {
         dropY = 9 * (1 - k * k);
       }
       blob.root.position.set(f.x, f.y + dropY, f.z);
-      blob.root.rotation.y = f.facing;
+      blob.animal.rotation.y = f.facing;
+      if (view.shadow) {
+        const onFloor = f.state === 'alive' && f.y > -0.5;
+        view.shadow.visible = onFloor;
+        if (onFloor) {
+          const lift = Math.min(1, Math.max(0, dropY) / 10);
+          view.shadow.position.set(f.x + 0.12 * f.radius, 0.035, f.z + 0.12 * f.radius);
+          view.shadow.scale.setScalar(f.radius * (1 - lift * 0.5));
+          view.shadow.material.opacity = 0.55 * (1 - lift * 0.7);
+        }
+      }
 
       const speed = Math.hypot(f.vx, f.vz);
       const sq = Math.max(f.squash, dropSq);
       const bob = f.state === 'alive' ? Math.abs(Math.sin(this.time * 12 + f.id)) * Math.min(1, speed / 8) * 0.06 : 0;
       const r = f.radius;
       blob.squash.scale.set(r * (1 + sq * 0.18), r * (1 - sq * 0.25 + bob), r * (1 + sq * 0.18));
-      // lean into motion
-      blob.squash.rotation.x = Math.min(0.35, speed * 0.025);
+      // the ball rolls; the rider leans into the motion and waddles
+      if (f.state === 'alive') rollBlob(blob, f.vx, f.vz, dt, r);
+      blob.rider.rotation.x = Math.min(0.3, speed * 0.03);
+      const walk = Math.min(1, speed / 5);
+      view.step += dt * (6 + speed * 1.6);
+      blob.rider.position.y = 0.08 + Math.abs(Math.sin(view.step)) * 0.07 * walk;
+      blob.rider.rotation.z = Math.sin(view.step) * 0.12 * walk;
+      blob.feet[0].position.z = 0.08 + Math.sin(view.step) * 0.12 * walk;
+      blob.feet[1].position.z = 0.08 - Math.sin(view.step) * 0.12 * walk;
       if (f.state === 'falling') {
         blob.squash.rotation.x += dt * 0;
         blob.root.rotation.z = Math.sin(this.time * 9 + f.id) * 0.4;
@@ -410,10 +473,13 @@ export class GameRenderer {
       if (glow) {
         const k = 0.25 + 0.2 * Math.sin(this.time * 10);
         blob.mat.emissive.set(glow).multiplyScalar(k);
+        blob.bandMat.emissive.set(glow).multiplyScalar(k * 2.5);
       } else if (f.skin.emissive) {
         blob.mat.emissive.set(f.skin.emissive);
+        blob.bandMat.emissive.set(f.skin.emissive);
       } else {
         blob.mat.emissive.setRGB(0, 0, 0);
+        blob.bandMat.emissive.setRGB(0, 0, 0);
       }
 
       if (blob.acc.userData.spin) blob.acc.userData.spin.rotation.z += dt * 1.5;
@@ -731,4 +797,19 @@ export class GameRenderer {
     }
     this.renderer.render(this.scene, this.camera);
   }
+}
+
+function makeShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const grd = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grd.addColorStop(0, 'rgba(10,10,30,0.85)');
+  grd.addColorStop(0.55, 'rgba(10,10,30,0.45)');
+  grd.addColorStop(1, 'rgba(10,10,30,0)');
+  x.fillStyle = grd;
+  x.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
