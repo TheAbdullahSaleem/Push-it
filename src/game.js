@@ -1065,6 +1065,7 @@ export class Game {
       level,
       party: { humans },
       mirror: !!(on && on.role === 'client'),
+      predict: on && on.role === 'client' ? on.me : null,
       difficulty: DIFFICULTY.normal,
       seed,
       suddenDeathAfter: PARTY_SUDDEN_DEATH,

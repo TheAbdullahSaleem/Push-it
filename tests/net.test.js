@@ -81,3 +81,66 @@ test('a joiner mirror follows the host world', () => {
   assert.equal(mirror.result, null, 'only the host decides results');
   assert.ok(PHYS);
 });
+
+test('a joiner moves its own fighter at once and stays in step with the host over a slow link', () => {
+  const level = getPartyLevel({ arena: 'random', fighters: 2, bots: 0, botSkill: 'normal', seed: 5 });
+  level.sweeper = 0;
+  level.bumpers = 0;
+  const humans = [{ skin: skin(0xff6b6b), name: 'Ann' }, { skin: skin(0x3d8bfd), name: 'Bob' }];
+  const host = new Sim({ level, party: { humans }, seed: 5, suddenDeathAfter: 999 });
+  const joiner = new Sim({ level, party: { humans }, seed: 5, suddenDeathAfter: 999, mirror: true, predict: 1 });
+  host.start();
+  joiner.applySnapshot(JSON.parse(JSON.stringify(encodeSnapshot(host, []))));
+  const LAG = 100; // ms each way
+  let clock = 0; // ms
+  const toHost = [];
+  const toJoiner = [];
+  let remote = { x: 0, z: 0 };
+  let ack = null;
+  let sinceSnap = 0;
+  let lastSent = '';
+  let lastSentAt = -1e9;
+  const own = () => joiner.fighters.find((f) => f.human && f.playerIndex === 1);
+  const real = () => host.fighters.find((f) => f.human && f.playerIndex === 1);
+  let firstMove = null;
+  let worst = 0;
+  const past = []; // the joiner's own positions, newest last
+  for (let i = 0; i < 120 * 4; i++) {
+    clock += DT * 1000;
+    // joiner: left for 0.6 s, then up for 0.6 s, then stop (stays on the arena)
+    const t = i * DT;
+    const inp = t < 0.6 ? { x: -1, z: 0 } : t < 1.2 ? { x: 0, z: 1 } : { x: 0, z: 0 };
+    const key = `${inp.x},${inp.z}`;
+    if (key !== lastSent || clock - lastSentAt > 250) {
+      toHost.push({ at: clock + LAG, x: inp.x, z: inp.z, c: Math.round(joiner.predClock) });
+      lastSent = key;
+      lastSentAt = clock;
+    }
+    const arr = [];
+    arr[1] = { ...inp, dash: false };
+    joiner.step(DT, arr);
+    if (firstMove === null && own().vx < 0) firstMove = i;
+    // host
+    while (toHost.length && toHost[0].at <= clock) {
+      const m = toHost.shift();
+      remote = { x: m.x, z: m.z };
+      ack = { c: m.c, at: clock };
+    }
+    host.step(DT, [{ x: 0, z: 0, dash: false }, { ...remote, dash: false }]);
+    sinceSnap += DT;
+    if (sinceSnap >= 1 / 20) {
+      sinceSnap = 0;
+      const acks = [0, ack ? [ack.c, Math.round(clock - ack.at)] : 0];
+      toJoiner.push({ at: clock + LAG, s: JSON.parse(JSON.stringify(encodeSnapshot(host, host.drainEvents(), acks))) });
+    }
+    while (toJoiner.length && toJoiner[0].at <= clock) joiner.applySnapshot(toJoiner.shift().s);
+    // the host gets each input LAG later: it should be where the joiner was LAG ago
+    past.push({ x: own().x, z: own().z });
+    const back = past[past.length - 1 - Math.round(LAG / (DT * 1000))];
+    if (back && t > 0.5) worst = Math.max(worst, Math.hypot(back.x - real().x, back.z - real().z));
+  }
+  assert.equal(firstMove, 0, 'the joiner sees its own fighter move on the first frame');
+  const d = Math.hypot(own().x - real().x, own().z - real().z);
+  assert.ok(d < 0.25, `after stopping, joiner and host agree (${d.toFixed(2)} apart)`);
+  assert.ok(worst < 0.5, `while moving, the host follows the joiner's path one delay later (off by ${worst.toFixed(2)})`);
+});

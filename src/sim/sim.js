@@ -91,6 +91,13 @@ export class Sim {
     this.suddenDeathAfter = o.suddenDeathAfter ?? SUDDEN_DEATH_AFTER;
     // online joiner: no physics, follows the host's snapshots (see applySnapshot)
     this.mirror = !!o.mirror;
+    // online joiner: index of its own player, moved locally at once (prediction)
+    this.predictIdx = o.mirror && o.predict != null ? o.predict : null;
+    this.predClock = 0; // ms of play on the joiner's own clock
+    this.predHist = []; // recent predicted states: {t, x, z, vx, vz}
+    this.corrX = 0; // position error still to ease out
+    this.corrZ = 0;
+    this.predOk = false; // true once the host has answered one of our inputs
     this.targets = null;
     this.snapAge = 0;
     this.rng = createRng(o.seed ?? (Date.now() & 0xffffffff));
@@ -250,7 +257,7 @@ export class Sim {
    */
   step(dt, input) {
     if (this.mirror) {
-      this.mirrorStep(dt);
+      this.mirrorStep(dt, input);
       return;
     }
     if (this.frozen) {
@@ -275,9 +282,14 @@ export class Sim {
     }
     this.targets = s.f.map(decodeFighter);
     this.snapAge = 0;
+    const own = this.ownFighter();
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
       if (!f) return;
+      if (f === own && this.reconcile(f, t, s.a && s.a[this.predictIdx])) return;
+      // before the host has used any of our input, keep moving on our own
+      if (f === own && !this.predOk && f.state === 'alive' && t.state === 'alive' && this.predClock < 1500) return;
+      if (f === own) this.resetPrediction();
       const was = f.state;
       f.state = t.state;
       f.radius = t.radius;
@@ -307,18 +319,138 @@ export class Sim {
       Object.assign(p, { x, z, age, alive: true });
       return p;
     });
-    for (const e of s.e) this.events.push(e);
+    for (const e of s.e) {
+      // our own dash was already shown when we pressed it
+      if (own && e.type === 'dash' && e.id === own.id) continue;
+      this.events.push(e);
+    }
   }
 
-  mirrorStep(dt) {
+  ownFighter() {
+    if (this.predictIdx == null) return null;
+    return this.fighters.find((f) => f.human && f.playerIndex === this.predictIdx) || null;
+  }
+
+  resetPrediction() {
+    this.predHist = [];
+    this.corrX = 0;
+    this.corrZ = 0;
+    this.predOk = false;
+  }
+
+  /**
+   * Compares the host's view of our fighter with where we had predicted it at
+   * the same moment, and eases out the difference. Returns false when the
+   * fighter should simply follow the host (not alive, or no input used yet).
+   */
+  reconcile(f, t, ack) {
+    if (t.state !== 'alive' || f.state !== 'alive' || !ack || !this.predHist.length) return false;
+    f.radius = t.radius;
+    f.ghost = t.ghost;
+    f.mega = t.mega;
+    f.turbo = t.turbo;
+    f.squash = Math.max(f.squash, t.squash);
+    const at = ack[0] + ack[1];
+    const hist = this.predHist;
+    let h = hist[hist.length - 1];
+    for (let k = hist.length - 1; k >= 0; k--) {
+      h = hist[k];
+      if (hist[k].t <= at) break;
+    }
+    const ex = t.x - h.x;
+    const ez = t.z - h.z;
+    const err = Math.hypot(ex, ez);
+    this.predOk = true;
+    if (err > 2.5) {
+      // far off (a big hit, or a long hiccup): jump to the host's answer
+      f.x += ex + this.corrX;
+      f.z += ez + this.corrZ;
+      f.vx = t.vx;
+      f.vz = t.vz;
+      for (const p of hist) {
+        p.x += ex;
+        p.z += ez;
+      }
+      this.corrX = 0;
+      this.corrZ = 0;
+      return true;
+    }
+    if (err > 0.04) {
+      // the path from that moment on was off by (ex, ez): fix the record, so the
+      // next update does not count the same error again, and ease it into view
+      for (const p of hist) {
+        if (p.t < at) continue;
+        p.x += ex;
+        p.z += ez;
+      }
+      this.corrX += ex;
+      this.corrZ += ez;
+    }
+    // a push or bump only the host saw: take on its velocity change
+    const evx = t.vx - h.vx;
+    const evz = t.vz - h.vz;
+    if (Math.hypot(evx, evz) > 2.5) {
+      f.vx += evx;
+      f.vz += evz;
+      for (const p of hist) if (p.t >= at) {
+        p.vx += evx;
+        p.vz += evz;
+      }
+    }
+    return true;
+  }
+
+  // the joiner's own fighter: same movement rules as the host, run at once
+  predictOwn(f, dt, input) {
+    const inp = Array.isArray(input) ? input[this.predictIdx] : null;
+    let ix = inp?.x || 0;
+    let iz = inp?.z || 0;
+    const m = Math.hypot(ix, iz);
+    if (m > 1) {
+      ix /= m;
+      iz /= m;
+    }
+    f.inputX = ix;
+    f.inputZ = iz;
+    if (inp?.dash) this.tryDash(f);
+    this.integrate(f, dt);
+    // ease out the last correction from the host
+    const a = 1 - Math.exp(-dt * 12);
+    f.x += this.corrX * a;
+    f.z += this.corrZ * a;
+    this.corrX -= this.corrX * a;
+    this.corrZ -= this.corrZ * a;
+    // do not sink into other fighters while waiting for the host's push
+    for (const o of this.fighters) {
+      if (o === f || o.state !== 'alive') continue;
+      const dx = f.x - o.x;
+      const dz = f.z - o.z;
+      const d = Math.hypot(dx, dz);
+      const min = f.radius + o.radius;
+      if (d > 0.0001 && d < min) {
+        f.x += (dx / d) * (min - d);
+        f.z += (dz / d) * (min - d);
+      }
+    }
+    const hist = this.predHist;
+    // the record keeps where we really are, including the part still easing in
+    hist.push({ t: this.predClock, x: f.x + this.corrX, z: f.z + this.corrZ, vx: f.vx, vz: f.vz });
+    while (hist.length > 1 && hist[0].t < this.predClock - 2000) hist.shift();
+  }
+
+  mirrorStep(dt, input) {
     for (const f of this.fighters) f.squash = Math.max(0, f.squash - dt * 3);
     if (this.frozen) {
       this.introTime += dt;
       return;
     }
     this.time += dt;
+    this.predClock += dt * 1000;
     this.updateArena(dt);
     for (const p of this.powerups) p.age += dt;
+    const own = this.ownFighter();
+    const predicting = own && own.state === 'alive';
+    if (predicting) this.predictOwn(own, dt, input);
     if (!this.targets) return;
     this.snapAge += dt;
     const lead = Math.min(this.snapAge, 0.12); // short extrapolation between snapshots
@@ -326,6 +458,7 @@ export class Sim {
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
       if (!f) return;
+      if (predicting && this.predOk && f === own && t.state === 'alive') return;
       const tx = t.x + t.vx * lead;
       const tz = t.z + t.vz * lead;
       f.x += (tx - f.x) * k;

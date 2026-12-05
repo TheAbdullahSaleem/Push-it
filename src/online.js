@@ -306,6 +306,10 @@ export class Online {
       case 'in':
         if (p && !p.left) {
           p.input = { x: clamp1(msg.x), z: clamp1(msg.z) };
+          if (Number.isFinite(msg.c)) {
+            p.ackT = msg.c; // the joiner's prediction clock when this input began
+            p.ackAt = performance.now();
+          }
           const d = Number(msg.d) || 0;
           if (d > (p.dashSeen || 0)) {
             p.dashPending = true;
@@ -428,7 +432,10 @@ export class Online {
   roundStarted(seed) {
     const g = this.game;
     const m = g.match;
-    for (const p of this.players) p.dashPending = false;
+    for (const p of this.players) {
+      p.dashPending = false;
+      p.ackT = null; // each round the joiner's prediction clock starts again
+    }
     this.events = [];
     this.snapAcc = SNAP_INTERVAL;
     this.session.broadcast({
@@ -457,7 +464,9 @@ export class Online {
   flushSnapshot() {
     const sim = this.game.sim;
     if (!sim || !this.session) return;
-    this.session.broadcast(encodeSnapshot(sim, this.events));
+    const now = performance.now();
+    const acks = this.players.map((p) => (p.ackT != null && !p.left ? [p.ackT, Math.round(now - p.ackAt)] : 0));
+    this.session.broadcast(encodeSnapshot(sim, this.events, acks));
     this.events = [];
     this.snapAcc = 0;
   }
@@ -537,7 +546,10 @@ export class Online {
     } else g.input.clearDash();
     if (!this.isHost) {
       this.sendInput(x, z, dash);
-      return [];
+      // the joiner moves its own fighter at once (prediction); the host corrects it
+      const own = [];
+      own[this.me] = { x, z, dash };
+      return own;
     }
     return this.players.map((p, i) => {
       if (i === 0) return { x, z, dash };
@@ -556,7 +568,9 @@ export class Online {
     const relay = this.session.via === 'relay' || this.session.via === 'firebase';
     const due = now - this.lastInputSent >= (relay ? 1 / 20 : INPUT_INTERVAL);
     if (dash || (due && (key !== this.lastSent || now - this.lastInputSent > 0.25))) {
-      this.session.send('host', { t: 'in', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, d: this.dashCount });
+      const sim = this.game.sim;
+      const c = sim && sim.mirror ? Math.round(sim.predClock) : undefined;
+      this.session.send('host', { t: 'in', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, d: this.dashCount, c });
       this.lastInputSent = now;
       this.lastSent = key;
     }

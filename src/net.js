@@ -613,8 +613,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const LOCAL_EVENTS = new Set(['tileWarn', 'tileDrop', 'shrinkStart', 'result']);
 
 /** The host's world state, small enough to send 20 times a second. */
-export function encodeSnapshot(sim, events) {
-  return {
+export function encodeSnapshot(sim, events, acks = null) {
+  const snap = {
     t: 's',
     tm: r2(sim.time),
     fr: sim.frozen ? 1 : 0,
@@ -627,6 +627,9 @@ export function encodeSnapshot(sim, events) {
     p: sim.powerups.map((p) => [p.id, p.kind, r2(p.x), r2(p.z), r2(p.age)]),
     e: events.filter((e) => !LOCAL_EVENTS.has(e.type)),
   };
+  // per player: [their clock when they sent the input in use, ms the host has used it]
+  if (acks) snap.a = acks;
+  return snap;
 }
 
 export function decodeFighter(a) {
