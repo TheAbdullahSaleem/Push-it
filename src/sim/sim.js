@@ -283,14 +283,14 @@ export class Sim {
     this.targets = s.f.map(decodeFighter);
     this.snapAge = 0;
     // how old the host's world already was when it reached us (null if unknown)
-    this.snapLag = Number.isFinite(s.age) ? s.age / 1000 : null;
-    // the host's world is already this old: run everyone's movement forward to now
+    this.snapLag = this.updateAge(s);
+    // the host's world is already this old: run the others' movement forward to now
     const ahead = Math.round(Math.min(this.snapLag || 0, 0.3) * 120);
+    const own = this.ownFighter();
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
-      if (f) for (let n = 0; n < ahead; n++) this.advance(t, f, 1 / 120);
+      if (f && f !== own) for (let n = 0; n < ahead; n++) this.advance(t, f, 1 / 120);
     });
-    const own = this.ownFighter();
     this.targets.forEach((t, i) => {
       const f = this.fighters[i];
       if (!f) return;
@@ -337,6 +337,25 @@ export class Sim {
   ownFighter() {
     if (this.predictIdx == null) return null;
     return this.fighters.find((f) => f.human && f.playerIndex === this.predictIdx) || null;
+  }
+
+  /**
+   * How old (s) the host's world in this update is. Clocks on two devices disagree, so:
+   * gap = our clock - host clock at sending = clock skew + travel time. The smallest
+   * recent gap is skew + the quickest trip; the quickest trip is about half the round
+   * trip we measure from the host's acks. Returns null when unknown.
+   */
+  updateAge(s) {
+    const a = s.a && s.a[this.predictIdx];
+    if (Array.isArray(a) && this.predClock > 0) {
+      const rtt = this.predClock - a[0] - a[1];
+      if (rtt > 0 && rtt < 3000) this.rtts = [...(this.rtts || []).slice(-39), rtt];
+    }
+    if (!Number.isFinite(s.gap)) return Number.isFinite(s.age) ? s.age / 1000 : null;
+    this.gaps = [...(this.gaps || []).slice(-59), s.gap];
+    const minGap = Math.min(...this.gaps);
+    const trip = this.rtts && this.rtts.length ? Math.min(...this.rtts) / 2 : 60;
+    return Math.max(0, Math.min(2000, s.gap - minGap + trip)) / 1000;
   }
 
   resetPrediction() {

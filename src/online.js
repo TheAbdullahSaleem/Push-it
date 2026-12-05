@@ -576,8 +576,10 @@ export class Online {
     const now = performance.now() / 1000;
     const key = `${x.toFixed(2)},${z.toFixed(2)},${this.dashCount}`;
     const relay = this.session.via === 'relay' || this.session.via === 'firebase';
-    const due = now - this.lastInputSent >= (relay ? 1 / 20 : INPUT_INTERVAL);
-    if (dash || (due && (key !== this.lastSent || now - this.lastInputSent > 0.25))) {
+    // on a direct link, send steadily (a lost packet is never resent, the next one fixes it)
+    const direct = this.session.allDirect();
+    const due = now - this.lastInputSent >= (direct ? 1 / 30 : relay ? 1 / 20 : INPUT_INTERVAL);
+    if (dash || (due && (direct || key !== this.lastSent || now - this.lastInputSent > 0.25))) {
       const sim = this.game.sim;
       const c = sim && sim.mirror ? Math.round(sim.predClock) : undefined;
       this.session.send('host', { t: 'in', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, d: this.dashCount, c });
@@ -590,7 +592,8 @@ export class Online {
     if (!this.isHost || !this.inMatch || !this.session) return;
     if (!['countdown', 'playing', 'paused', 'roundEnd'].includes(this.game.state)) return;
     this.snapAcc += dt;
-    if (this.snapAcc >= SNAP_INTERVAL) this.flushSnapshot();
+    // everyone on direct links: 30 updates a second, else 20 (database writes)
+    if (this.snapAcc >= (this.session.allDirect() ? 1 / 30 : SNAP_INTERVAL)) this.flushSnapshot();
   }
 
   // ---------------- lobby ----------------
@@ -671,6 +674,7 @@ export class Online {
       players: this.isHost ? this.players.filter((p) => !p.left).map((p) => p.name) : (this.lobby ? this.lobby.players.map((p) => p.name) : []),
       transport: this.transport,
       via: this.session ? this.session.via : null,
+      direct: this.session ? this.session.allDirect() : false,
       lag: this.game.sim && this.game.sim.mirror ? this.game.sim.snapLag : null, // joiner: age of the host's last update (s)
     };
   }

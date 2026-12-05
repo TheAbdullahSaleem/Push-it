@@ -17,6 +17,7 @@
 
 import { MqttLink, RELAY_BROKERS } from './relay.js';
 import { useDb, releaseDb, firebaseEnabled, timeout as fbTimeout } from './firebase.js';
+import { DirectLink, directLinksSupported } from './rtc.js';
 
 export const NET_VERSION = 1;
 export const MAX_PLAYERS = 4;
@@ -59,6 +60,14 @@ export class NetSession {
     this.onStatus = () => {};
     this.links = []; // relay connections
     this.via = null; // joiner: 'direct' | 'relay'
+    this.seq = 0; // numbers reliable messages, so a copy that came both ways is used once
+  }
+
+  /** True when every player is on a direct browser-to-browser link (fast path). */
+  allDirect() {
+    if (!this.conns.size) return false;
+    for (const c of this.conns.values()) if (!c.link || !c.link.ready) return false;
+    return true;
   }
 
   // ---------------- host ----------------
@@ -185,9 +194,12 @@ export class NetSession {
   }
 
   broadcast(msg) {
+    const fast = msg.t === 's';
+    msg = fast ? { ...msg, ts: Date.now() } : { ...msg, _n: ++this.seq };
     // relay joiners share one "everyone" topic per relay: send once each
     const sent = new Set();
     for (const [id, c] of this.conns) {
+      if (c.link && c.link.send(msg, fast)) continue; // straight to that player
       if (c.fb) {
         if (sent.has(c.fb)) continue;
         sent.add(c.fb);
@@ -346,35 +358,86 @@ export class NetSession {
    * Writes the newest value to a path with only one write in flight: a newer
    * value replaces one still waiting, so a slow connection never builds a backlog.
    */
-  fbLatest(fb, key, path, value) {
-    const slot = (fb.latest = fb.latest || {})[key] || (fb.latest[key] = { busy: false, next: null });
-    if (slot.busy) {
+  // Keeps the stream flowing (several writes on the way at once, so 20 updates a second
+  // survive a slow round trip) but never builds a backlog: past MAX unconfirmed writes,
+  // only the newest waiting value is kept.
+  fbLatest(fb, key, path, value, max = 6) {
+    const slot = (fb.latest = fb.latest || {})[key] || (fb.latest[key] = { flying: 0, next: null });
+    if (slot.flying >= max) {
       slot.next = value;
       return;
     }
-    slot.busy = true;
-    const write = (v) => {
-      fb.api.set(fb.at(path), v).catch(() => {}).finally(() => {
-        if (slot.next != null && this.fb === fb) {
-          const n = slot.next;
-          slot.next = null;
-          write(n);
-        } else slot.busy = false;
-      });
-    };
-    write(value);
+    slot.flying++;
+    fb.api.set(fb.at(path), value).catch(() => {}).finally(() => {
+      slot.flying--;
+      if (slot.next != null && this.fb === fb) {
+        const v = slot.next;
+        slot.next = null;
+        this.fbLatest(fb, key, path, v, max);
+      }
+    });
   }
 
-  fbConn(send, close) {
+  /**
+   * A database connection to one player. Once a direct link opens, messages go that
+   * way; until then (or if it never opens) through the database. A message may come
+   * both ways while switching: numbered ones and older snapshots are dropped.
+   */
+  fbConn(dbSend, dbClose) {
     const handlers = {};
-    return {
-      send,
-      close,
+    const seen = new Set();
+    let lastTs = 0;
+    const conn = {
+      link: null,
+      send: (m) => {
+        const fast = m.t === 's' || m.t === 'in';
+        if (!fast && m._n == null) m = { ...m, _n: ++this.seq };
+        if (fast && m.t === 's' && !m.ts) m = { ...m, ts: Date.now() };
+        if (conn.link && conn.link.send(m, fast)) return;
+        dbSend(m);
+      },
+      close: () => {
+        if (conn.link) conn.link.close();
+        dbClose();
+      },
       on: (ev, fn) => {
         handlers[ev] = fn;
       },
-      fire: (ev, arg) => handlers[ev] && handlers[ev](arg),
+      fire: (ev, m) => {
+        if (ev === 'data') {
+          if (!m || typeof m !== 'object') return;
+          if (m._n != null) {
+            if (seen.has(m._n)) return;
+            seen.add(m._n);
+            if (seen.size > 500) seen.delete(seen.values().next().value);
+          }
+          if (m.t === 's' && m.ts) {
+            if (m.ts <= lastTs) return; // an older world than one we already have
+            lastTs = m.ts;
+            m.gap = Date.now() - m.ts; // our clock minus the host's: skew + travel time
+          }
+        }
+        if (ev === 'close' && conn.link) conn.link.close();
+        if (handlers[ev]) handlers[ev](m);
+      },
     };
+    return conn;
+  }
+
+  // swaps connection details through the database; game traffic then goes direct
+  fbLink(conn, signal) {
+    if (!directLinksSupported()) return null;
+    try {
+      conn.link = new DirectLink(
+        (desc) => signal(JSON.stringify(desc)),
+        (m) => conn.fire('data', m),
+        (ready) => console.info(ready ? '[net] direct link open' : '[net] direct link closed, using the database'),
+      );
+    } catch (err) {
+      console.warn('[net] no direct link', err && err.message);
+      conn.link = null;
+    }
+    return conn.link;
   }
 
   // the room holds the database connection from here until fbCleanup()
@@ -419,6 +482,11 @@ export class NetSession {
         const c = this.conns.get(id);
         const m = this.fbUnpack(msg.m);
         if (c && m) c.fire('data', m);
+      } else if (msg.k === 'rtc') {
+        const c = this.conns.get(id);
+        if (!c) return;
+        const link = c.link || this.fbLink(c, (d) => api.push(at(`c/${msg.f}`), { k: 'rtc', s: d }));
+        if (link) link.receive(this.fbUnpack(msg.s)).catch((err) => console.warn('[net] direct link', err && err.message));
       }
     }));
     const onInput = (snap) => {
@@ -443,7 +511,7 @@ export class NetSession {
     const { api, at } = fb;
     if (msg.t === 's') {
       // only the latest world matters; stamp it with the database clock
-      this.fbLatest(fb, 'snap', 'snap', this.fbPack({ ...msg, ts: Date.now() + (fb.offset || 0) }));
+      this.fbLatest(fb, 'snap', 'snap', this.fbPack(msg));
       return;
     }
     const ref = api.push(at('all'), { m: this.fbPack(msg) });
@@ -488,6 +556,8 @@ export class NetSession {
         } else if (v.k === 'msg') {
           const m = this.fbUnpack(v.m);
           if (m) conn.fire('data', m);
+        } else if (v.k === 'rtc' && conn.link) {
+          conn.link.receive(this.fbUnpack(v.s)).catch((err) => console.warn('[net] direct link', err && err.message));
         }
         else if (v.k === 'close') conn.fire('close');
       }));
@@ -501,14 +571,15 @@ export class NetSession {
     }));
     fb.offs.push(api.onValue(at('snap'), (snap) => {
       const v = this.fbUnpack(snap.val());
-      // how old this world is, by the database clock (lets the joiner draw it ahead)
-      if (v && v.ts) v.age = Math.max(0, Math.min(2000, Date.now() + (fb.offset || 0) - v.ts));
       if (v) conn.fire('data', v);
     }));
     fb.offs.push(api.onValue(at('open'), (snap) => {
       if (!snap.exists()) conn.fire('close');
     }));
     this.attach('host', conn);
+    // now try a direct link; the database carries the game until it opens
+    const link = this.fbLink(conn, (d) => api.push(at('h'), { k: 'rtc', f: me, s: d }));
+    if (link) link.start().catch((err) => console.warn('[net] direct link', err && err.message));
   }
 
   fbCleanup(closing = false) {
