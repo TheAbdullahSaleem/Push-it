@@ -7,12 +7,12 @@ Go to https://developer.crazygames.com, sign in, and choose **Submit a game**.
 
 | Folder / file | What it is | Where it goes in the form |
 |---|---|---|
-| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 13 files, 0.40 MB zipped (1.21 MB unzipped), with `index.html` at the zip root. | **Game files** (HTML5 upload) |
+| `1-game-upload/push-it-3d-1.0.0.zip` | The game: HTML5 build with the CrazyGames SDK v3. 13 files, 0.41 MB zipped (1.26 MB unzipped), with `index.html` at the zip root. | **Game files** (HTML5 upload) |
 | `2-covers/cover-landscape-1920x1080.png` | Cover, 16:9 | **Landscape cover** |
 | `2-covers/cover-portrait-800x1200.png` | Cover, 2:3 | **Portrait cover** |
 | `2-covers/cover-square-800x800.png` | Cover, 1:1 | **Square cover** |
-| `3-preview-videos/preview-landscape-1920x1080.mp4` | 18 s gameplay, no sound, no UI, H.264 | **Landscape preview video** |
-| `3-preview-videos/preview-portrait-1080x1620.mp4` | 18 s gameplay, no sound, no UI, H.264 | **Portrait preview video** |
+| `3-preview-videos/preview-landscape-1920x1080.mp4` | Older gameplay recording (before the animal balls); re-record or upload later | **Landscape preview video** |
+| `3-preview-videos/preview-portrait-1080x1620.mp4` | Older gameplay recording (before the animal balls); re-record or upload later | **Portrait preview video** |
 | `form-text.txt` | Every text field below, ready to copy | Form text fields |
 
 Notes on the media:
@@ -47,13 +47,13 @@ Notes on the media:
 > Shove every rival off the floating arena! 60 levels, daily rewards, 15 skins, Endless, local Party and online play with friends.
 
 **Description:**
-> Bump, dash and shove your way to victory! In Push It! 3D you are a bouncy blob on a floating arena. Smash every rival off the edge to clear the level and earn up to 3 stars.
+> Bump, dash and shove your way to victory! In Push It! 3D you are a cute animal rolling in a glass ball on a floating arena. Smash every rival off the edge to clear the level and earn up to 3 stars.
 >
 > Work through 60 levels on the level map across six worlds: slippery ice, twin islands, lava rings, spinning sweepers, bumpers and crumbling floors. Grab power-ups to grow huge, speed up or unleash a shockwave, and chain knockouts for combo points.
 >
-> Collect coins, claim your daily reward, finish daily missions and open star chests to unlock 15 skins, including the exclusive Golden blob!
+> Collect coins, claim your daily reward, finish daily missions and open star chests to unlock 15 skins - cats, foxes, bunnies, pandas, frogs, penguins, a robot and more - including the exclusive Golden bear!
 >
-> See how far you get in Endless mode and beat your best runs on the leaderboard. Challenge up to 3 friends on one device in Party mode, or host an online room and invite them with a code or link. Last blob standing wins!
+> See how far you get in Endless mode and beat your best runs on the leaderboard. Challenge up to 3 friends on one device in Party mode, or host an online room and invite them with a code or link. Last ball rolling wins!
 
 **Controls:**
 ```
@@ -83,12 +83,12 @@ After uploading the zip, open the preview and check these:
 
 ## Technical facts (in case the form asks)
 
-- Engine: three.js (WebGL), bundled with Vite. All art, music and sound are generated in code, with no third-party assets.
+- Engine: three.js (WebGL), bundled with Vite. All art (including the animals), music and sound are generated in code, with no third-party assets.
 - SDK: CrazyGames HTML5 SDK v3.
   - Called: `init`, `loadingStart/Stop`, `gameplayStart/Stop`, `happytime`, `muteAudio` settings, the data module, `user.getUser`, and the room API (`inviteLink`, `getInviteParam`, `updateRoom`, `leftRoom`, `addJoinRoomListener`, `isInstantMultiplayer`). `user.submitScore` too, once a leaderboard key is set.
   - Ads: none. Basic Launch has no monetization, and midgame ads are switched off in the code.
-- Size: 1.15 MB initial download (the online and Firebase modules load only when needed), which is eligible for the mobile homepage (20 MB limit).
-- No external links, no tracking or analytics, English only. The game contacts its own Firebase database (world leaderboard, online rooms) and public STUN servers (Google, Cloudflare) to set up direct links. Only if the database cannot be reached does Online fall back to the PeerJS matchmaking server and public MQTT relays. Content fits PEGI 12 or lower: cartoon blobs bumping each other.
+- Size: 1.20 MB initial download (the online and Firebase modules load only when needed), which is eligible for the mobile homepage (20 MB limit).
+- No external links, no tracking or analytics, English only. The game contacts its own Firebase database (world leaderboard, online rooms) and public STUN servers (Google, Cloudflare) to set up direct links. Only if the database cannot be reached does Online fall back to the PeerJS matchmaking server and public MQTT relays. Content fits PEGI 12 or lower: cute cartoon animals in balls bumping each other.
 
 ## Leaderboard
 
