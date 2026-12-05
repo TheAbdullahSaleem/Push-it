@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Push It! 3D - shove every rival off the floating arena in this physics brawler." />
+    <title>Push It! 3D</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/index-CjKY4qkM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-KUZ5lGRE.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Push It! 3D game view"></canvas>
+
+      <!-- Loading -->
+      <section id="screen-loading" class="screen active" aria-live="polite">
+        <div class="logo"><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+        <div class="loadbar"><div class="loadbar-fill" id="load-fill"></div></div>
+        <p class="muted" id="load-text">Loading...</p>
+      </section>
+
+      <!-- Main menu -->
+      <section id="screen-menu" class="screen">
+        <div class="menu-top">
+          <div class="menu-top-left">
+            <button class="btn btn-small btn-tool" data-action="daily"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="9" width="18" height="4" rx="1" fill="#ff4d8d"/><rect x="4.5" y="13" width="15" height="8" rx="1" fill="#ff6fa3"/><rect x="11" y="9" width="2" height="12" fill="#ffd23f"/><path d="M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zm0 0c1.5-3 5-4 5.5-2S15 9 12 9z" fill="#ffd23f"/></svg><span>Daily</span><b class="badge-dot" id="daily-dot" hidden></b></button>
+            <button class="btn btn-small btn-tool" data-action="missions"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" fill="#41d9ff"/><path d="M8 8.5l1.3 1.3L12 7.2M8 14.5l1.3 1.3 2.7-2.6" stroke="#1b1533" stroke-width="1.8" fill="none" stroke-linecap="round"/><rect x="13.5" y="8" width="4" height="1.8" rx=".9" fill="#1b1533"/><rect x="13.5" y="14" width="4" height="1.8" rx=".9" fill="#1b1533"/></svg><span>Missions</span><b class="badge-dot" id="missions-dot" hidden></b></button>
+            <button class="btn btn-small btn-tool" data-action="leaderboard"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0z" fill="#ffd23f"/><path d="M7 5H4v2a4 4 0 0 0 4 4M17 5h3v2a4 4 0 0 1-4 4" stroke="#ffd23f" stroke-width="1.8" fill="none"/><rect x="10.5" y="13" width="3" height="4" fill="#f5a623"/><rect x="7" y="17" width="10" height="3.5" rx="1" fill="#f5a623"/></svg><span>Ranks</span></button>
+          </div>
+          <div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div>
+        </div>
+        <div class="menu-wrap">
+          <div class="logo big"><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+          <p class="tagline">Shove every rival off the edge!</p>
+          <div class="menu-buttons">
+            <button class="btn btn-primary btn-big btn-play" data-action="play" data-primary>PLAY<small id="play-sub">Level 1</small></button>
+            <div class="btn-row">
+              <button class="btn btn-mode btn-party" data-action="party">Party <small>2-4 players</small></button>
+              <button class="btn btn-mode btn-online" data-action="online">Online <small>play with friends</small></button>
+              <button class="btn btn-mode btn-endless" data-action="endless">Endless <small>how far can you go?</small></button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" data-action="skins">Skins</button>
+              <button class="btn" data-action="howto">How to Play</button>
+              <button class="btn" data-action="settings">Settings</button>
+            </div>
+          </div>
+          <div class="stats-row">
+            <div class="stat"><span class="stat-label">Best Score</span><span class="stat-value" id="menu-best">0</span></div>
+            <div class="stat"><span class="stat-label">Stars</span><span class="stat-value" id="menu-stars">0</span></div>
+            <div class="stat"><span class="stat-label">Total KOs</span><span class="stat-value" id="menu-kos">0</span></div>
+          </div>
+        </div>
+        <aside class="menu-missions" id="menu-missions" aria-label="Today's missions">
+          <button class="mm-head" data-action="missions"><span class="mm-title">Today's Missions</span><span class="mm-reset" id="mm-reset">New in 0h</span></button>
+          <div class="mm-list" id="mm-list"></div>
+          <div class="mm-bonus" id="mm-bonus"></div>
+        </aside>
+      </section>
+
+      <!-- Level map -->
+      <section id="screen-map" class="screen map-screen">
+        <div class="map-header">
+          <button class="btn btn-small" data-action="back">&#9664; Menu</button>
+          <div class="map-title">Levels</div>
+          <div class="map-right">
+            <div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div>
+            <div class="map-stars" id="map-stars">&#9733; 0 / 180</div>
+          </div>
+        </div>
+        <div class="chest-bar" id="chest-bar">
+          <span class="chest-icon" aria-hidden="true"></span>
+          <div class="progress chest-progress"><div class="progress-fill" id="chest-fill"></div></div>
+          <span class="chest-text" id="chest-text">Star chest: 0 / 15 &#9733;</span>
+        </div>
+        <div class="map-scroll" id="map-scroll">
+          <div class="map-path" id="map-path"></div>
+        </div>
+        <div class="map-footer">
+          <button class="btn btn-primary" data-action="map-continue" id="map-continue" data-primary>Play Level 1</button>
+        </div>
+        <div class="level-pop" id="level-pop" hidden>
+          <div class="panel level-pop-panel">
+            <button class="pop-close" data-action="pop-close" aria-label="Close">&#10005;</button>
+            <div class="pop-head" id="pop-head">
+              <div class="pop-world" id="pop-world">Sunny Meadow</div>
+              <h2 id="pop-title">Level 1</h2>
+            </div>
+            <div class="stars big" id="pop-stars"></div>
+            <ul class="pop-goals" id="pop-goals"></ul>
+            <ul class="pop-features" id="pop-features"></ul>
+            <button class="btn btn-primary btn-big" data-action="pop-play" id="pop-play">Play</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Party (local multiplayer) setup -->
+      <section id="screen-party" class="screen">
+        <div class="panel party-panel">
+          <h2>Party Mode</h2>
+          <p class="muted small party-sub">Local multiplayer on one device. Last blob standing wins the round!</p>
+          <div class="party-grid">
+            <div class="setting"><span>Players</span><div class="seg" data-party="players"></div></div>
+            <div class="setting"><span>CPU bots</span><div class="seg" data-party="bots"></div></div>
+            <div class="setting"><span>Bot skill</span><div class="seg" data-party="botSkill"></div></div>
+            <div class="setting"><span>First to</span><div class="seg" data-party="rounds"></div></div>
+            <div class="setting"><span>Arena</span><button class="cycle" data-action="party-arena" id="party-arena"></button></div>
+          </div>
+          <div class="party-controls" id="party-controls"></div>
+          <p class="muted small" id="party-note"></p>
+          <div class="btn-row">
+            <button class="btn" data-action="back">Back</button>
+            <button class="btn btn-primary" data-action="party-start" data-primary>Start Match</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Online: host or join -->
+      <section id="screen-online" class="screen">
+        <div class="panel party-panel online-panel">
+          <h2>Online</h2>
+          <p class="muted small">Play with up to 3 friends over the internet. One player hosts a room, the others join with its code or invite link.</p>
+          <label class="field"><span>Your name</span><input id="online-name" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
+          <button class="btn btn-primary" data-action="online-host" id="online-host">Host a Room</button>
+          <div class="or-line"><span>or join a friend</span></div>
+          <div class="join-row">
+            <input id="online-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code">
+            <button class="btn" data-action="online-join" id="online-join">Join</button>
+          </div>
+          <p class="online-status" id="online-status" role="status"></p>
+          <button class="btn" data-action="online-back">Back</button>
+        </div>
+      </section>
+
+      <!-- Online lobby -->
+      <section id="screen-lobby" class="screen">
+        <div class="panel party-panel lobby-panel">
+          <h2>Room <span class="room-code" id="lobby-code">-----</span></h2>
+          <p class="muted small">Friends join with this code, or send them the invite link.</p>
+          <div class="invite-row">
+            <input id="lobby-link" type="text" readonly aria-label="Invite link">
+            <button class="btn btn-small" data-action="lobby-copy">Copy link</button>
+          </div>
+          <div class="lobby-players" id="lobby-players"></div>
+          <div class="party-grid" id="lobby-settings">
+            <div class="setting"><span>CPU bots</span><div class="seg" data-online="bots"></div></div>
+            <div class="setting"><span>Bot skill</span><div class="seg" data-online="botSkill"></div></div>
+            <div class="setting"><span>First to</span><div class="seg" data-online="rounds"></div></div>
+            <div class="setting"><span>Arena</span><button class="cycle" data-action="lobby-arena" id="lobby-arena"></button></div>
+          </div>
+          <p class="muted small" id="lobby-summary" hidden></p>
+          <p class="lobby-note" id="lobby-note"></p>
+          <div class="btn-row">
+            <button class="btn" data-action="online-leave">Leave</button>
+            <button class="btn btn-primary" data-action="lobby-start" id="lobby-start" data-primary>Start Match</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Leaderboard -->
+      <section id="screen-leaderboard" class="screen dim">
+        <div class="panel lb-panel">
+          <h2>Leaderboard</h2>
+          <div class="lb-records" id="lb-records"></div>
+          <div class="lb-tabs" id="lb-tabs">
+            <button class="lb-tab on" data-action="lb-tab" data-tab="world" id="lb-tab-world">World</button>
+            <button class="lb-tab" data-action="lb-tab" data-tab="mine" id="lb-tab-mine">My runs</button>
+          </div>
+          <ol class="lb-list" id="lb-world"></ol>
+          <ol class="lb-list" id="lb-list" hidden></ol>
+          <p class="muted small" id="lb-note"></p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
+      <!-- Daily reward -->
+      <section id="screen-daily" class="screen dim">
+        <div class="panel daily-panel">
+          <div class="daily-head">
+            <div class="daily-titles">
+              <h2>Daily Reward</h2>
+              <p class="daily-sub" id="daily-sub">Come back every day. Day 7 gives the exclusive Golden skin!</p>
+            </div>
+            <div class="daily-side">
+              <div class="streak-pill" id="daily-streak" title="Daily streak"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5 0 2 1 3 2 3-.5-3 0-6 .5-9z" fill="#ff7a2f"/><path d="M12 12c.6 1.8 2.4 2.6 2.4 4.6a2.4 2.4 0 0 1-4.8 0c0-1.4.8-2.3 1.6-2.8 0 .8.3 1.3.8 1.4-.2-1.2-.2-2.2 0-3.2z" fill="#ffd23f"/></svg><b id="daily-streak-n">0</b></div>
+              <div class="coin-pill" id="daily-coins"><i class="coin"></i><span data-coins>0</span></div>
+            </div>
+          </div>
+          <div class="daily-grid" id="daily-grid"></div>
+          <p class="daily-note" id="daily-note"></p>
+          <div class="daily-go" id="daily-go" hidden>
+            <div class="daily-go-bar"><div class="daily-go-fill" id="daily-go-fill"></div></div>
+            <span id="daily-go-text">Starting Level 1...</span>
+          </div>
+          <div class="btn-row daily-buttons">
+            <button class="btn" data-action="back" id="daily-back">Later</button>
+            <button class="btn btn-primary btn-big btn-claim" data-action="daily-claim" id="daily-claim" data-primary>Claim &amp; Play!</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Daily missions -->
+      <section id="screen-missions" class="screen dim">
+        <div class="panel missions-panel">
+          <h2>Daily Missions</h2>
+          <div class="mission-list" id="mission-list"></div>
+          <div class="mission-bonus" id="mission-bonus"></div>
+          <p class="muted small" id="missions-reset">New missions in 0h</p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
+      <!-- Skins -->
+      <section id="screen-skins" class="screen">
+        <div class="skins-layout">
+          <div class="skins-preview-space" aria-hidden="true"></div>
+          <div class="panel skins-panel">
+            <div class="skins-head"><h2>Skins</h2><div class="coin-pill"><i class="coin"></i><span data-coins>0</span></div></div>
+            <div class="skin-info">
+              <div class="skin-name" id="skin-name">Coral</div>
+              <div class="skin-status" id="skin-status">Equipped</div>
+              <div class="progress" id="skin-progress-wrap"><div class="progress-fill" id="skin-progress"></div></div>
+              <button class="btn btn-primary btn-small btn-buy" data-action="skin-buy" id="skin-buy" hidden>Buy <i class="coin"></i><span id="skin-price">0</span></button>
+            </div>
+            <div class="skin-grid" id="skin-grid"></div>
+            <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to play -->
+      <section id="screen-howto" class="screen">
+        <div class="panel howto-panel">
+          <h2>How to Play</h2>
+          <div class="howto-grid">
+            <div class="howto-block">
+              <h3>Goal</h3>
+              <p>Knock every rival off the floating arena. Clear the level to move on. Each world adds new hazards.</p>
+              <p>Falling off costs a life. You get <b>3 lives</b> per level (4 on Easy). Lose none for <b>3 stars</b>. Beat a level to open the next one on the map.</p>
+            </div>
+            <div class="howto-block">
+              <h3>Controls</h3>
+              <table class="keys">
+                <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>&#8592;</kbd><kbd>&#8593;</kbd><kbd>&#8594;</kbd><kbd>&#8595;</kbd></td><td>Move</td></tr>
+                <tr><td><kbd>Space</kbd> / <kbd>Shift</kbd></td><td>Dash-smash</td></tr>
+                <tr><td><kbd>P</kbd></td><td>Pause</td></tr>
+                <tr><td>Touch</td><td>Drag on the left half to move, tap DASH</td></tr>
+                <tr><td>Gamepad</td><td>Left stick + A</td></tr>
+                <tr><td>Party</td><td>P1 <kbd>WASD</kbd>+<kbd>Space</kbd>, P2 <kbd>Arrows</kbd>+<kbd>Enter</kbd>, P3/P4 gamepads</td></tr>
+              </table>
+            </div>
+            <div class="howto-block">
+              <h3>Power-ups</h3>
+              <ul class="legend">
+                <li><span class="dot" style="background:#ff4d4d"></span><b>Mega</b>: grow huge and heavy</li>
+                <li><span class="dot" style="background:#ffd23f"></span><b>Turbo</b>: speed boost and fast dashes</li>
+                <li><span class="dot" style="background:#41d9ff"></span><b>Shockwave</b>: blasts everyone nearby away</li>
+              </ul>
+            </div>
+            <div class="howto-block">
+              <h3>Tips</h3>
+              <ul class="legend">
+                <li>Get between a rival and the centre, then dash.</li>
+                <li>Red flashing tiles are about to drop!</li>
+                <li>Chain knockouts within 4 seconds for combo points.</li>
+              </ul>
+            </div>
+          </div>
+          <button class="btn btn-primary" data-action="back" data-primary id="howto-continue">Got it!</button>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="screen-settings" class="screen">
+        <div class="panel settings-panel">
+          <h2>Settings</h2>
+          <div class="setting"><span>Difficulty</span><button class="cycle" data-setting="difficulty"></button></div>
+          <div class="setting"><span>Sound effects</span><button class="toggle" data-setting="sfx"></button></div>
+          <div class="setting"><span>Music</span><button class="toggle" data-setting="music"></button></div>
+          <div class="setting"><span>Camera shake</span><button class="toggle" data-setting="shake"></button></div>
+          <div class="setting"><span>Graphics</span><button class="cycle" data-setting="quality"></button></div>
+          <div class="setting"><span>Touch controls</span><button class="cycle" data-setting="touch"></button></div>
+          <div class="setting"><span>Progress</span><button class="btn btn-danger btn-small" data-action="reset" id="reset-btn">Reset progress</button></div>
+          <p class="muted small" id="mute-note" hidden>Audio is muted by the platform.</p>
+          <button class="btn btn-primary" data-action="back" data-primary>Back</button>
+        </div>
+      </section>
+
+      <!-- In-game HUD -->
+      <section id="hud" class="hud">
+        <div class="hud-left">
+          <div class="hud-level" id="hud-level">LEVEL 1</div>
+          <div class="hud-world" id="hud-world">Sunny Meadow</div>
+          <div class="hud-lives" id="hud-lives"></div>
+        </div>
+        <div class="hud-center">
+          <div class="hud-rivals" id="hud-rivals"></div>
+          <div class="hud-rivals-label" id="hud-rivals-label"></div>
+          <div class="hud-party" id="hud-party"></div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-score" id="hud-score">0</div>
+          <button class="btn-icon" data-action="pause" aria-label="Pause">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" /></svg>
+          </button>
+        </div>
+        <div class="hud-bottom">
+          <div class="power-chip" id="power-chip" hidden><span id="power-name">MEGA</span><div class="power-bar"><div id="power-fill"></div></div></div>
+          <div class="dash-meter" id="dash-meter"><div class="dash-fill" id="dash-fill"></div><span>DASH</span></div>
+        </div>
+      </section>
+      <div id="danger" class="danger" aria-hidden="true"></div>
+      <div id="banner" class="banner"></div>
+      <div id="hint" class="hint"></div>
+      <div id="coach" class="coach" hidden>
+        <div class="coach-card" id="coach-card">
+          <div class="coach-icon" id="coach-icon"></div>
+          <div class="coach-body"><div class="coach-title" id="coach-title"></div><div class="coach-text" id="coach-text"></div></div>
+        </div>
+        <div class="coach-dots" id="coach-dots"></div>
+      </div>
+      <div id="popups" class="popups"></div>
+      <div id="plabels" class="plabels"></div>
+
+      <!-- Touch controls -->
+      <div id="touch" class="touch">
+        <div class="touch-zone" id="touch-zone"></div>
+        <div class="stick-base" id="stick-base"><div class="stick-knob" id="stick-knob"></div></div>
+        <button class="dash-btn" id="dash-btn" aria-label="Dash">DASH</button>
+        <!-- second player's controls (2-player touch party) -->
+        <div class="touch-zone p2" id="touch-zone-2"></div>
+        <div class="stick-base p2" id="stick-base-2"><div class="stick-knob" id="stick-knob-2"></div></div>
+        <button class="dash-btn p2" id="dash-btn-2" aria-label="Player 2 dash">DASH</button>
+      </div>
+
+      <!-- Pause -->
+      <section id="screen-pause" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Paused</h2>
+          <button class="btn btn-primary" data-action="resume" data-primary>Resume</button>
+          <button class="btn" data-action="settings">Settings</button>
+          <button class="btn" data-action="restart" id="pause-restart">Restart</button>
+          <button class="btn" data-action="quit" id="pause-quit">Main Menu</button>
+          <p class="muted small" id="pause-online-note" hidden>Online match: the game keeps going while this menu is open.</p>
+        </div>
+      </section>
+
+      <!-- Level clear -->
+      <section id="screen-clear" class="screen dim">
+        <div class="panel small-panel">
+          <h2 class="celebrate">Level Clear!</h2>
+          <div class="stars big" id="clear-stars"></div>
+          <div class="tally" id="clear-tally"></div>
+          <div class="tally-total"><span>Score</span><span id="clear-score">0</span></div>
+          <div class="coin-gain" id="clear-coins"></div>
+          <p class="bonus-note" id="clear-note"></p>
+          <p class="goal-note" id="clear-goal"></p>
+          <button class="btn btn-primary" data-action="next" id="clear-next" data-primary>Next Level</button>
+          <button class="btn" data-action="map" id="clear-map">Level Map</button>
+        </div>
+      </section>
+
+      <!-- Level failed (level map) -->
+      <section id="screen-fail" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Out of Lives!</h2>
+          <p class="fail-level" id="fail-level">Level 1</p>
+          <p class="muted" id="fail-tip">Tip: dash into rivals from the middle of the arena.</p>
+          <div class="coin-gain" id="fail-coins"></div>
+          <p class="goal-note" id="fail-goal"></p>
+          <button class="btn btn-primary" data-action="retry" data-primary>Try Again</button>
+          <button class="btn" data-action="map">Level Map</button>
+        </div>
+      </section>
+
+      <!-- Party match result -->
+      <section id="screen-match" class="screen dim">
+        <div class="panel small-panel">
+          <h2 class="celebrate" id="match-title">Player 1 wins!</h2>
+          <div class="match-table" id="match-table"></div>
+          <div class="coin-gain" id="match-coins"></div>
+          <button class="btn btn-primary" data-action="rematch" id="match-rematch" data-primary>Rematch</button>
+          <button class="btn" data-action="match-setup" id="match-setup">Party Setup</button>
+          <button class="btn" data-action="menu" id="match-menu">Main Menu</button>
+        </div>
+      </section>
+
+      <!-- Game over -->
+      <section id="screen-over" class="screen dim">
+        <div class="panel small-panel">
+          <h2>Game Over</h2>
+          <div class="final-score" id="over-score">0</div>
+          <div class="new-best" id="over-best" hidden>NEW BEST!</div>
+          <div class="over-stats">
+            <div class="stat"><span class="stat-label">Level</span><span class="stat-value" id="over-level">1</span></div>
+            <div class="stat"><span class="stat-label">KOs</span><span class="stat-value" id="over-kos">0</span></div>
+            <div class="stat"><span class="stat-label">Best</span><span class="stat-value" id="over-record">0</span></div>
+          </div>
+          <p class="bonus-note" id="over-rank"></p>
+          <p class="bonus-note" id="over-unlocks"></p>
+          <div class="coin-gain" id="over-coins"></div>
+          <p class="goal-note" id="over-goal"></p>
+          <button class="btn btn-primary" data-action="again" data-primary>Play Again</button>
+          <button class="btn" data-action="menu">Main Menu</button>
+        </div>
+      </section>
+
+      <div id="toast" class="toast"></div>
+      <div id="cover-title" class="cover-title" hidden><span class="logo-push">PUSH IT!</span><span class="logo-3d">3D</span></div>
+      <div id="fatal" class="fatal" hidden></div>
+    </div>
+  </body>
+</html>
