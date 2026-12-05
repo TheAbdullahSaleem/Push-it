@@ -941,3 +941,67 @@ kbd {
 .stick-knob {
   background: #fff;
 }
+
+/* ============================================================ missions card on every screen
+ * Landscape: pinned to the left edge, scaled down on smaller screens.
+ * Portrait: below the menu buttons, compact. */
+.menu-missions {
+  --mm-s: 1;
+  display: block;
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  width: 17.5rem;
+  transform: translateY(-50%) scale(var(--mm-s)) rotate(-1.5deg);
+  transform-origin: left center;
+  animation: none;
+  z-index: 2;
+}
+
+@media (max-width: 1099px), (max-height: 559px) {
+  .menu-missions {
+    --mm-s: 0.78;
+    left: 0.5rem;
+  }
+}
+
+@media (max-width: 900px), (max-height: 460px) {
+  .menu-missions {
+    --mm-s: 0.64;
+    left: 0.35rem;
+  }
+}
+
+@media (max-width: 700px) and (min-aspect-ratio: 4/5), (max-height: 380px) {
+  .menu-missions {
+    --mm-s: 0.54;
+  }
+  .mm-bonus {
+    display: none;
+  }
+}
+
+@media (max-aspect-ratio: 4/5) {
+  #screen-menu {
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .menu-missions {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(22rem, 92%);
+    transform: none;
+    padding: 0.55rem 0.7rem;
+  }
+}
+
+@media (max-aspect-ratio: 4/5) and (max-height: 760px) {
+  .menu-missions .mm-bar,
+  .menu-missions .mm-bonus {
+    display: none;
+  }
+  .menu-missions .mm-row {
+    padding: 0.25rem 0.5rem;
+  }
+}
